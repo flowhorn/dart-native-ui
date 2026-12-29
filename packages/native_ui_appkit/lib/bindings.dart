@@ -76,5 +76,7 @@ external void style(Handle view, int role);
 @Native<Void Function(Handle, Double, Double)>(symbol: 'nui_appkit_min_size')
 external void minimumSize(Handle window, double width, double height);
 
-@Native<Void Function(Handle, Handle, Handle)>(symbol: 'nui_appkit_link')
-external void linkProgress(Handle slider, Handle progress, Handle percent);
+/// Install a synchronous callback for the creating isolate's main thread.
+/// The original listener remains the fallback when the isolate cannot be entered.
+@Native<Void Function(Handle, Handle, Action)>(symbol: 'nui_appkit_bind')
+external void bindAction(Handle view, Handle api, Action direct);

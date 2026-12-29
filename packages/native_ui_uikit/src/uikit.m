@@ -1,16 +1,7 @@
 #import <UIKit/UIKit.h>
 
-typedef void (*Action)(void);
+#import "nui_dispatch.h"
 #import "controls.h"
-
-@interface NUIMobileButton : UIButton
-@property(nonatomic) Action callback;
-@end
-@implementation NUIMobileButton
-- (void)pressed:(id)sender {
-  if (_callback) _callback();
-}
-@end
 
 bool nui_uikit_main_thread(void) { return NSThread.isMainThread; }
 
@@ -24,12 +15,12 @@ void *nui_uikit_label(const char *text, double size) {
 }
 
 void *nui_uikit_button(const char *title, Action action) {
-  NUIMobileButton *button = [NUIMobileButton new];
+  NUIMobileAction *target = [NUIMobileAction new];
+  target.callback = action;
+  UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
   [button setTitle:@(title) forState:UIControlStateNormal];
-  [button setTitleColor:button.tintColor forState:UIControlStateNormal];
-  [button setTitleColor:[button.tintColor colorWithAlphaComponent:0.5] forState:UIControlStateHighlighted];
-  button.callback = action;
-  [button addTarget:button action:@selector(pressed:) forControlEvents:UIControlEventTouchUpInside];
+  [button addTarget:target action:@selector(pressed:) forControlEvents:UIControlEventTouchUpInside];
+  objc_setAssociatedObject(button, &targetKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return (__bridge_retained void *)button;
 }
 
@@ -58,7 +49,6 @@ void nui_uikit_press(UIButton *button) {
 
 void nui_uikit_release(void *handle) {
   UIView *view = (__bridge_transfer UIView *)handle;
-  if ([view isKindOfClass:NUIMobileButton.class]) ((NUIMobileButton *)view).callback = NULL;
   nuiDisconnect(view);
   [view removeFromSuperview];
 }

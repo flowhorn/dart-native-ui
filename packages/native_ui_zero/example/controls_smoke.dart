@@ -29,22 +29,15 @@ Future<void> main() => runNativeUi(
     roundTrip(DatePicker(value: DateTime(2026, 1, 1)), DateTime(2026, 6, 30));
     roundTrip(const ActivityIndicator(), false);
     roundTrip(const SymbolImage('heart'), 'star');
-    final slider = root.control(Slider(min: -10, max: 10, value: 0));
-    final bar = root.control(ProgressBar());
-    final percent = root.label('0%')..style.width = 52;
-    slider.linkProgress(bar, percent: percent);
-    check(bar.value == .5, 'Initial link');
-    for (var i = 0; i <= 100; i++) {
-      slider.value = (i / 5) - 10;
-      check((bar.value - i / 100).abs() < .00001, 'Synchronous update $i');
-    }
+    roundTrip(Slider(min: -10, max: 10, value: 0), 7.0);
+    roundTrip(ProgressBar(value: 0.1), 0.75);
   },
   onReady: (window) {
     for (final element in window.root.children) {
       final frame = element.frame;
       check(frame.width > 0 && frame.height > 0, 'Invalid control frame $frame');
     }
-    print('All controls measured, values round-tripped and 101 slider updates synchronized.');
+    print('All controls measured and values round-tripped.');
     window.close();
   },
 );

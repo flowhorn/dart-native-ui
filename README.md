@@ -83,22 +83,28 @@ relays window resizes and disposes the controls on close.
 ## Use shared controls
 
 Pass a typed description to `root.control`. Read and set the returned
-element’s `value` to access native state. User edits invoke `onChanged`
-asynchronously. Programmatic updates do not send a new event. For continuous
-changes the callback reads the most recent value. A standalone backend uses
-the same descriptions with `AppKit().control(...)` or `UIKit().control(...)`.
+element’s `value` to access native state. Programmatic updates do not send a
+new event. A standalone backend uses the same descriptions with
+`AppKit().control(...)` or `UIKit().control(...)`.
 
 ```dart
-final gain = root.control(Slider(min: 0, max: 100, value: 65));
-final level = root.control(ProgressBar());
-final readout = root.label('')..style.width = 52;
-gain.linkProgress(level, percent: readout);
-root.control(Toggle(onChanged: (on) => gain.value = on ? 100 : 0));
+final bar = root.control(ProgressBar(value: 0.65));
+final percent = root.label('65%')..style.width = 52;
+root.control(Slider(
+  value: 0.65,
+  onChanged: (value) {
+    bar.value = value;
+    percent.text = '${(value * 100).round()}%';
+  },
+));
 ```
 
-`linkProgress` updates the bar and optional fixed-width percentage label in the
-native event handler. During dragging it avoids a round trip through the Dart
-event queue. The bar value is normalized to 0–1.
+In Flutter Zero, `onChanged` and `onPressed` run directly during native event
+handling, including while you drag a slider. Keep that work short so the UI
+can redraw. Both Apple backends use direct delivery when the main thread
+can safely enter the creating Dart isolate. Otherwise they queue callbacks
+on that isolate, combining pending edits into the latest value and delivering
+each button press separately.
 
 | Dart | AppKit | UIKit |
 | --- | --- | --- |
@@ -172,8 +178,7 @@ the host. The iOS app supplies its own window and view controller.
   single-line intrinsic size.
 - Changing `element.text` remeasures the control and relays out the tree.
   Call `root.relayout()` after a batch of style or structural edits.
-- Button callbacks arrive asynchronously on the creating isolate.
-  Detach and dispose the root when the host closes. Each element owns its
+- Detach and dispose the root when the host closes. Each element owns its
   children. Use the element API to change the tree and manage its lifetime.
 
 ## Verify
@@ -183,14 +188,16 @@ dart format --output=none --set-exit-if-changed packages/native_ui{,_core,_appki
 dart analyze
 dart test
 tool/test_uikit.sh
+tool/test_tracking.sh
 dart run packages/native_ui_zero/example/controls_smoke.dart
 dart run packages/native_ui_zero/example/smoke.dart
 ```
 
-The UIKit test uses Mac Catalyst to check native measurements, value updates
-and the target registered for slider events. It invokes the target directly
-without a UIApplication event loop. The last two commands need a graphical
-Apple Silicon Mac. The control checks verify native sizes, value updates and
-synchronous slider tracking. The window test clicks an AppKit
-button, verifies the updated label's native size, resizes the window, checks
-the Yoga coordinates and exits.
+The UIKit test uses Mac Catalyst to check measurements, value updates,
+queued callback behavior and disposal without a UIApplication event loop.
+The last three commands need a graphical Apple Silicon Mac. The tracking
+test sends 101 AppKit slider actions in event tracking mode. After each
+action it checks that Dart has already updated a label and a progress bar.
+The control smoke test checks native sizes and value updates. The window
+test clicks an AppKit button, verifies the updated label's native size,
+resizes the window, checks the Yoga coordinates and exits.

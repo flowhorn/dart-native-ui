@@ -50,5 +50,7 @@ external void writeValue(Handle view, Pointer<Utf8> value);
 @Native<Handle Function(Handle)>(symbol: 'nui_uikit_retain_view')
 external Handle retainView(Handle view);
 
-@Native<Void Function(Handle, Handle, Handle)>(symbol: 'nui_uikit_link')
-external void linkProgress(Handle slider, Handle progress, Handle percent);
+/// Install a synchronous callback for the creating isolate's main thread.
+/// The original listener remains the fallback when the isolate cannot be entered.
+@Native<Void Function(Handle, Handle, Action)>(symbol: 'nui_uikit_bind')
+external void bindAction(Handle view, Handle api, Action direct);

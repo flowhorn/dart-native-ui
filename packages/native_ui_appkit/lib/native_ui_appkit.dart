@@ -27,7 +27,7 @@ final class AppKit extends ApplePlatform {
         readValue: ffi.readValue,
         writeValue: ffi.writeValue,
         retainView: ffi.retainView,
-        linkProgress: ffi.linkProgress,
+        bindAction: ffi.bindAction,
         attach: ffi.addSubview,
         setText: ffi.setText,
         setFrame: ffi.setFrame,

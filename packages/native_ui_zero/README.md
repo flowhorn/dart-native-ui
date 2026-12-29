@@ -15,6 +15,7 @@ Update all checksums and SDK byte ranges together when changing engine revisions
 
 Run `dart run packages/native_ui_zero/example/showcase.dart` for the
 [interactive control gallery](example/showcase.dart). Drag the slider to
-test native progress tracking or change the names to compare both SDKs.
-The [control smoke test](example/controls_smoke.dart) checks value updates,
-measurement and immediate slider feedback.
+update the progress bar and percentage through a Dart `onChanged` callback,
+or change the names to compare both SDKs. The [control smoke test](example/controls_smoke.dart)
+checks value updates and measurement. Run `tool/test_tracking.sh` from the
+repository root to verify callbacks during AppKit tracking.

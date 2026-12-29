@@ -178,7 +178,10 @@ class Gallery {
       Slider(
         value: 0.65,
         onChanged: (v) {
-          event.view.text = 'Progress  ·  ${(100 * v).round()}%';
+          progress.value = v;
+          final value = '${(100 * v).round()}%';
+          percent.text = value;
+          event.text = 'Progress  ·  $value';
         },
       ),
     );
@@ -191,7 +194,6 @@ class Gallery {
       'UIProgressView',
     ]).control(ProgressBar(value: 0.65));
     progress.style.flexGrow = 1;
-    position.linkProgress(progress, percent: percent);
     final activity = cell(values, [
       'ActivityIndicator',
       'NSProgressIndicator',

@@ -147,12 +147,3 @@ final class DatePicker extends Control<DateTime> {
 final class SymbolImage extends Control<String> {
   const SymbolImage(String name) : super('symbol', name, null);
 }
-
-/// Optional synchronous coupling for high-frequency native slider tracking.
-abstract interface class ProgressLink implements NativePlatform {
-  void linkProgress(
-    ControlView<double> slider,
-    ControlView<double> progress, {
-    NativeView? percent,
-  });
-}

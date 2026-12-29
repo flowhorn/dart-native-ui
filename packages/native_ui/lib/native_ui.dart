@@ -170,12 +170,3 @@ final class ControlElement<T> extends NativeElement {
     controlView.value = next;
   }
 }
-
-extension SliderLink on ControlElement<double> {
-  /// Mirrors the normalized slider position natively without a Dart round trip.
-  void linkProgress(ControlElement<double> progress, {NativeElement? percent}) {
-    final host = platform;
-    if (host is! ProgressLink) throw UnsupportedError('Native tracking is unavailable');
-    host.linkProgress(controlView, progress.controlView, percent: percent?.view);
-  }
-}

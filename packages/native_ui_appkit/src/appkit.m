@@ -1,6 +1,6 @@
 #import <AppKit/AppKit.h>
 
-typedef void (*Action)(void);
+#import "nui_dispatch.h"
 #import "controls.h"
 typedef void (*Resize)(double, double);
 
@@ -28,15 +28,6 @@ typedef void (*Resize)(double, double);
 }
 @end
 
-@interface NUIButton : NSButton
-@property(nonatomic) Action callback;
-@end
-@implementation NUIButton
-- (void)pressed:(id)sender {
-  if (_callback) _callback();
-}
-@end
-
 bool nui_appkit_main_thread(void) { return NSThread.isMainThread; }
 
 void *nui_appkit_container(void) {
@@ -50,12 +41,10 @@ void *nui_appkit_label(const char *text, double size) {
 }
 
 void *nui_appkit_button(const char *title, Action action) {
-  NUIButton *button = [NUIButton new];
-  button.bezelStyle = NSBezelStyleRounded;
-  button.title = @(title);
-  button.target = button;
-  button.action = @selector(pressed:);
-  button.callback = action;
+  NUIAction *target = [NUIAction new];
+  target.callback = action;
+  NSButton *button = [NSButton buttonWithTitle:@(title) target:target action:@selector(pressed:)];
+  objc_setAssociatedObject(button, &targetKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return (__bridge_retained void *)button;
 }
 
@@ -82,7 +71,6 @@ void nui_appkit_press(NSButton *button) { [button performClick:nil]; }
 
 void nui_appkit_release(void *handle) {
   NSView *view = (__bridge_transfer NSView *)handle;
-  if ([view isKindOfClass:NUIButton.class]) ((NUIButton *)view).callback = NULL;
   nuiDisconnect(view);
   [view removeFromSuperview];
 }

@@ -1,6 +1,7 @@
 /// Common Dart ownership rules for retained NSView and UIView pointers.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi';
 
@@ -14,7 +15,7 @@ typedef Action = Pointer<NativeFunction<Void Function()>>;
 enum _Kind { container, label, button, control, external }
 
 /// Each backend supplies its own symbols from an OS-specific native asset.
-abstract base class ApplePlatform implements ControlPlatform, ProgressLink {
+abstract base class ApplePlatform implements ControlPlatform {
   ApplePlatform({
     required bool Function() onMainThread,
     required this._createContainer,
@@ -24,7 +25,7 @@ abstract base class ApplePlatform implements ControlPlatform, ProgressLink {
     required this._readValue,
     required this._writeValue,
     required this._retainView,
-    required this._linkProgress,
+    required this._bindAction,
     required this._attach,
     required this._setText,
     required this._setFrame,
@@ -41,25 +42,7 @@ abstract base class ApplePlatform implements ControlPlatform, ProgressLink {
   final Pointer<Utf8> Function(Handle) _readValue;
   final void Function(Handle, Pointer<Utf8>) _writeValue;
   final Handle Function(Handle) _retainView;
-  final void Function(Handle, Handle, Handle) _linkProgress;
-
-  /// Mirror the normalized slider position on the native event thread, even
-  /// while the OS runs a tracking loop. The optional label needs a fixed width.
-  @override
-  void linkProgress(
-    ControlView<double> slider,
-    ControlView<double> progress, {
-    NativeView? percent,
-  }) {
-    if (slider is! AppleControl<double> ||
-        slider.spec is! Slider ||
-        progress is! AppleControl<double> ||
-        progress.spec is! ProgressBar ||
-        (percent != null && (percent is! AppleView || percent._kind != .label))) {
-      throw ArgumentError('Expected a slider, progress bar and optional label');
-    }
-    _linkProgress(slider.handle, progress.handle, (percent as AppleView?)?.handle ?? nullptr);
-  }
+  final void Function(Handle, Handle, Action) _bindAction;
 
   final Handle Function() _createContainer;
   final Handle Function(Pointer<Utf8>, double) _createLabel;
@@ -75,22 +58,49 @@ abstract base class ApplePlatform implements ControlPlatform, ProgressLink {
   /// continues to own the original reference and any delegate or target.
   AppleView wrap(Pointer pointer) => AppleView._(this, .external, _retainView(pointer.cast()));
 
+  // The listener is also the standalone raw API's callback. Bind a direct
+  // trampoline only after the view is initialized and ready to receive input.
+  V _interactive<V extends AppleView>(
+    void Function(V)? onEvent,
+    V Function(_Action? action) create,
+  ) {
+    late final V view;
+    final action = onEvent == null
+        ? null
+        : _Action(() {
+            if (!view.isDisposed) onEvent(view);
+          });
+    try {
+      view = create(action);
+    } catch (_) {
+      action?.close();
+      rethrow;
+    }
+    if (action != null) {
+      try {
+        _bindAction(view.handle, NativeApi.initializeApiDLData, action.direct.nativeFunction);
+      } catch (_) {
+        view.dispose();
+        rethrow;
+      }
+    }
+    return view;
+  }
+
   @override
   AppleControl<T> control<T>(Control<T> spec) {
     final config = jsonEncode({'kind': spec.kind, ...spec.options});
-    late final AppleControl<T> view;
-    final action = NativeCallable<Void Function()>.listener(() {
-      if (!view.isDisposed) spec.onChanged?.call(view.value);
-    });
-    try {
-      final handle = using(
-        (arena) => _createControl(config.toNativeUtf8(allocator: arena), action.nativeFunction),
-      );
-      view = AppleControl._(this, handle, action, spec);
-    } catch (_) {
-      action.close();
-      rethrow;
-    }
+    final changed = spec.onChanged;
+    final view = _interactive<AppleControl<T>>(
+      changed == null ? null : (view) => changed(view.value),
+      (action) => using((arena) {
+        final handle = _createControl(
+          config.toNativeUtf8(allocator: arena),
+          action?.queued.nativeFunction ?? nullptr,
+        );
+        return AppleControl._(this, handle, action, spec);
+      }),
+    );
     try {
       view.value = spec.initial;
       return view;
@@ -113,24 +123,34 @@ abstract base class ApplePlatform implements ControlPlatform, ProgressLink {
   }
 
   @override
-  AppleView button(String title, {required void Function() onPressed}) {
-    late final AppleView view;
-    final action = NativeCallable<Void Function()>.listener(() {
-      if (!view.isDisposed) onPressed();
-    });
-    try {
-      return view = using(
-        (arena) => AppleView._(
-          this,
-          .button,
-          _createButton(title.toNativeUtf8(allocator: arena), action.nativeFunction),
-          action,
-        ),
-      );
-    } catch (_) {
-      action.close();
-      rethrow;
-    }
+  AppleView button(String title, {required void Function() onPressed}) => _interactive<AppleView>(
+    (_) => onPressed(),
+    (action) => using(
+      (arena) => AppleView._(
+        this,
+        .button,
+        _createButton(title.toNativeUtf8(allocator: arena), action!.queued.nativeFunction),
+        action,
+      ),
+    ),
+  );
+}
+
+/// Both trampolines use the registration zone. Exceptions are reported to
+/// Dart there, never unwound through a native target/action handler.
+final class _Action {
+  _Action(void Function() callback) {
+    final guarded = Zone.current.bindCallbackGuarded(callback);
+    direct = NativeCallable<Void Function()>.isolateLocal(guarded);
+    queued = NativeCallable<Void Function()>.listener(guarded);
+  }
+
+  late final NativeCallable<Void Function()> direct;
+  late final NativeCallable<Void Function()> queued;
+
+  void close() {
+    direct.close();
+    queued.close();
   }
 }
 
@@ -142,7 +162,7 @@ final class AppleView implements NativeView {
   final ApplePlatform _platform;
   final _Kind _kind;
   Handle _handle;
-  final NativeCallable<Void Function()>? _action;
+  final _Action? _action;
   AppleView? _parent;
   bool get isDisposed => _handle == nullptr;
 
@@ -211,12 +231,8 @@ final class AppleView implements NativeView {
 }
 
 final class AppleControl<T> extends AppleView implements ControlView<T> {
-  AppleControl._(
-    ApplePlatform platform,
-    Handle handle,
-    NativeCallable<Void Function()> action,
-    this.spec,
-  ) : super._(platform, .control, handle, action);
+  AppleControl._(ApplePlatform platform, Handle handle, _Action? action, this.spec)
+    : super._(platform, .control, handle, action);
 
   final Control<T> spec;
 

@@ -2,26 +2,20 @@
 
 @interface NUIMobileAction : NSObject <UISearchBarDelegate>
 @property(nonatomic) Action callback;
-@property(nonatomic, weak) UIProgressView *progress;
-@property(nonatomic, weak) UILabel *percent;
+@property(nonatomic) NUIDispatch delivery;
 @property(nonatomic) BOOL pending;
-- (void)reflect:(UISlider *)slider;
 @property(nonatomic, copy) NSString *symbol;
 @property(nonatomic, copy) NSArray<NSString *> *items;
 @property(nonatomic) NSInteger selection;
 @end
 @implementation NUIMobileAction
-- (void)reflect:(UISlider *)slider {
-  if (!_progress && !_percent) return;
-  double fraction = (slider.value - slider.minimumValue) / (slider.maximumValue - slider.minimumValue);
-  [_progress setProgress:fraction animated:NO];
-  _percent.text = [NSString stringWithFormat:@"%.0f%%", fraction * 100];
+- (void)pressed:(id)sender {
+  if (_callback && !nuiInvoke(_delivery)) _callback();
 }
 - (void)changed:(id)sender {
-  if ([sender isKindOfClass:UISlider.class]) [self reflect:sender];
-  // Continuous tracking can outpace the isolate. A single queued callback
-  // reads the latest value instead of replaying obsolete positions.
-  if (_callback && !_pending) {
+  if (!_callback || nuiInvoke(_delivery)) return;
+  // Only the asynchronous fallback needs to coalesce continuous edits.
+  if (!_pending) {
     _pending = YES;
     _callback();
   }
@@ -36,17 +30,15 @@ static NUIMobileAction *targetFor(UIView *view) {
   return objc_getAssociatedObject(view, &targetKey);
 }
 
-void nui_uikit_link(UISlider *slider, UIProgressView *progress, UILabel *percent) {
-  NUIMobileAction *target = targetFor(slider);
-  target.progress = progress;
-  target.percent = percent;
-  [target reflect:slider];
+void nui_uikit_bind(UIView *view, void *api, Action direct) {
+  targetFor(view).delivery = nuiDispatch(api, direct);
 }
 
 static void nuiDisconnect(UIView *view) {
   NUIMobileAction *target = targetFor(view);
   if (!target) return;
   target.callback = NULL;
+  target.delivery = (NUIDispatch){0};
   if ([view isKindOfClass:UIControl.class]) {
     [(UIControl *)view removeTarget:target action:NULL forControlEvents:UIControlEventAllEvents];
   }
@@ -187,7 +179,6 @@ void nui_uikit_write(UIView *view, const char *json) {
     if ([value boolValue]) [AS(UIActivityIndicatorView) startAnimating];
     else [AS(UIActivityIndicatorView) stopAnimating];
   }
-  if (IS(UISlider)) [targetFor(view) reflect:AS(UISlider)];
 }
 
 char *nui_uikit_read(UIView *view) {

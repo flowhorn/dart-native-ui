@@ -33,9 +33,7 @@ int main(void) {
     ];
     UISlider *slider = (UISlider *)create(@"slider", @"5");
     UIProgressView *bar = (UIProgressView *)create(@"progress", @"0");
-    UILabel *label = [UILabel new];
-    nui_uikit_link(slider, bar, label);
-    assert(bar.progress == 0.5);
+
     slider.value = 8;
     // A command-line process lacks UIApplication's action dispatcher.
     // Check the installed target/action and invoke the same selector directly.
@@ -43,9 +41,27 @@ int main(void) {
     NSArray *selectors = [slider actionsForTarget:target forControlEvent:UIControlEventValueChanged];
     assert([selectors containsObject:@"changed:"]);
     [target changed:slider];
-    assert(fabs(bar.progress - 0.8) < 0.0001 && [label.text isEqual:@"80%"]);
-    assert(count == 1);
+    // No isolate is installed in this standalone test. The fallback queues
+    // at most one notification until the consumer has read the current value.
+    slider.value = 9;
+    [target changed:slider];
+    assert(count == 1 && bar.progress == 0);
+    char *value = nui_uikit_read(slider);
+    assert([decode(value) doubleValue] == 9);
+    free(value);
+    [target changed:slider];
+    assert(count == 2);
+    void *button = nui_uikit_button("Test", notify);
+    NUIMobileAction *buttonTarget = targetFor((__bridge UIButton *)button);
+    [buttonTarget pressed:nil];
+    [buttonTarget pressed:nil];
+    assert(count == 4);
+    nui_uikit_release(button);
+    [buttonTarget pressed:nil];
+    assert(count == 4);
     nui_uikit_release((__bridge void *)slider);
+    [target changed:slider];
+    assert(count == 4);
     nui_uikit_release((__bridge void *)bar);
     for (UIView *view in views) nui_uikit_release((__bridge void *)view);
   }
