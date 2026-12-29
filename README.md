@@ -99,7 +99,7 @@ the host. The iOS app supplies its own window and view controller.
 ```sh
 dart format --output=none --set-exit-if-changed packages
 dart analyze
-dart test packages/native_ui/test
+dart test
 dart run packages/native_ui_zero/example/smoke.dart
 ```
 
