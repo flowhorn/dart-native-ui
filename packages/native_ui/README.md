@@ -1,0 +1,26 @@
+# native_ui
+
+Create a native control tree with [Yoga](https://github.com/hippolabs-org/dart-yoga)
+in a host that runs Dart on the platform main thread.
+
+```dart
+import 'package:native_ui/native_ui.dart';
+
+Future<NativeElement> createRow() async {
+  await Yoga.initialize();
+  final root = NativeElement.root();
+  root.style
+    ..flexDirection = .row
+    ..alignItems = .center
+    ..gap = 12;
+  final message = root.label('Ready');
+  root.button('Start', onPressed: () => message.text = 'Running');
+  root.layout(width: 320, height: 60);
+  return root;
+}
+```
+
+Mount the root view in your host and call `layout` on resize. Text updates
+reflow the tree automatically. Call `relayout()` after changing styles or
+adding or disposing children. Call `root.dispose()` at teardown. See the
+[workspace guide](../../README.md) for host setup and examples.

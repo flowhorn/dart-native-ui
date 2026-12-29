@@ -1,0 +1,97 @@
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:ffi/ffi.dart';
+
+import 'package:native_ui_core/apple.dart';
+
+import 'bindings.dart' as ffi;
+
+export 'package:native_ui_core/apple.dart' show AppleView;
+export 'package:native_ui_core/native_ui_core.dart';
+
+/// Creates AppKit views on the main thread of an existing application.
+final class AppKit extends ApplePlatform {
+  factory AppKit() {
+    if (!Platform.isMacOS) throw UnsupportedError('AppKit requires macOS');
+    return AppKit._();
+  }
+
+  AppKit._()
+    : super(
+        onMainThread: ffi.onMainThread,
+        createContainer: ffi.createContainer,
+        createLabel: ffi.createLabel,
+        createButton: ffi.createButton,
+        attach: ffi.addSubview,
+        setText: ffi.setText,
+        setFrame: ffi.setFrame,
+        measure: ffi.measure,
+        press: ffi.press,
+        release: ffi.release,
+      );
+}
+
+/// Hosts a borrowed root view. Dispose the window before disposing the tree.
+final class AppKitWindow {
+  AppKitWindow({
+    required AppleView root,
+    required String title,
+    required double width,
+    required double height,
+    required void Function(double, double) onResize,
+    required void Function() onClose,
+  }) {
+    _checkSize(width, height);
+    if (!Platform.isMacOS || !ffi.onMainThread()) {
+      throw StateError('AppKitWindow requires the macOS main thread');
+    }
+    _resize = NativeCallable<Void Function(Double, Double)>.listener((double w, double h) {
+      if (_window != nullptr) onResize(w, h);
+    });
+    _close = NativeCallable<Void Function()>.listener(() {
+      if (_window != nullptr) onClose();
+    });
+    try {
+      _window = using(
+        (arena) => ffi.openWindow(
+          root.handle,
+          title.toNativeUtf8(allocator: arena),
+          width,
+          height,
+          _resize.nativeFunction,
+          _close.nativeFunction,
+        ),
+      );
+      if (_window == nullptr) throw StateError('Could not open window');
+    } catch (_) {
+      _resize.close();
+      _close.close();
+      rethrow;
+    }
+  }
+
+  Handle _window = nullptr;
+  late final NativeCallable<Void Function(Double, Double)> _resize;
+  late final NativeCallable<Void Function()> _close;
+
+  void _checkSize(double width, double height) {
+    if (!width.isFinite || !height.isFinite || width <= 0 || height <= 0) {
+      throw ArgumentError('Expected positive finite window dimensions');
+    }
+  }
+
+  void resize(double width, double height) {
+    _checkSize(width, height);
+    if (_window == nullptr) throw StateError('Window disposed');
+    ffi.resizeWindow(_window, width, height);
+  }
+
+  void dispose() {
+    if (_window == nullptr) return;
+    ffi.closeWindow(_window);
+    _window = nullptr;
+    _resize.close();
+    _close.close();
+  }
+}

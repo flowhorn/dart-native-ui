@@ -1,0 +1,14 @@
+# native_ui_zero
+
+A Flutter Zero release host for Apple Silicon macOS 14+. The root isolate
+runs on the AppKit thread and the host manages one native window. See the
+[workspace guide](../../README.md) for requirements and Git installation.
+
+From the repository root run `dart run packages/native_ui_zero/example/main.dart`.
+The [example](example/main.dart) uses a native label and three AppKit buttons.
+The [smoke test](example/smoke.dart) exercises button delivery and resize.
+
+The [runtime manifest](tool/runtime.py) pins the framework, SDK tools,
+compiler and engine notices to one revision of
+[Flutter Zero](https://github.com/knopp/flutter_zero/tree/2750f4fc9e845f498151c1cb9b2aaab876158361).
+Update all checksums and SDK byte ranges together when changing engine revisions.

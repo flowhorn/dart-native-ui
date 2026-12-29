@@ -1,0 +1,134 @@
+/// A retained tree of native controls positioned by Yoga.
+library;
+
+import 'dart:collection';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:native_ui_appkit/native_ui_appkit.dart' show AppKit;
+import 'package:native_ui_core/native_ui_core.dart';
+import 'package:native_ui_uikit/native_ui_uikit.dart' show UIKit;
+import 'package:yoga/yoga.dart';
+
+export 'package:native_ui_core/native_ui_core.dart';
+export 'package:yoga/yoga.dart';
+
+NativePlatform defaultPlatform() {
+  if (Platform.isMacOS) return AppKit();
+  if (Platform.isIOS) return UIKit();
+  throw UnsupportedError('No native UI backend for ${Platform.operatingSystem}');
+}
+
+/// One native view and one Yoga node per element. A root owns all descendants.
+/// Use [style] for Yoga styles only. Manage children and disposal through this API.
+final class NativeElement {
+  factory NativeElement.root({NativePlatform? platform}) {
+    final backend = platform ?? defaultPlatform();
+    return NativeElement._(backend, backend.container(), null, leaf: false);
+  }
+
+  NativeElement._(this._platform, this.view, this._parent, {required bool leaf}) {
+    style = YogaNode(measure: leaf ? _measure : null);
+    _leaf = leaf;
+  }
+
+  final NativePlatform _platform;
+  final NativeView view;
+  late final YogaNode style;
+  late final bool _leaf;
+  final NativeElement? _parent;
+  final _children = <NativeElement>[];
+  List<NativeElement> get children => UnmodifiableListView(_children);
+  ViewSize? _viewport;
+  bool _disposed = false;
+  bool get isDisposed => _disposed;
+  ViewFrame get frame => style.layout;
+
+  YogaSize _measure(YogaConstraints constraints) {
+    final size = view.intrinsicSize;
+    double fit(double desired, double limit, YogaMeasureMode mode) => switch (mode) {
+      .undefined => desired,
+      .exactly => limit,
+      .atMost => math.min(desired, limit),
+    };
+    return (
+      width: fit(size.width, constraints.width, constraints.widthMode),
+      height: fit(size.height, constraints.height, constraints.heightMode),
+    );
+  }
+
+  NativeElement container() => _add(_platform.container, leaf: false);
+
+  NativeElement label(String text, {double fontSize = 14}) =>
+      _add(() => _platform.label(text, fontSize: fontSize));
+
+  NativeElement button(String title, {required void Function() onPressed}) =>
+      _add(() => _platform.button(title, onPressed: onPressed));
+
+  NativeElement _add(NativeView Function() create, {bool leaf = true}) {
+    _checkLive();
+    if (_leaf) throw StateError('Only containers can own children');
+    final child = NativeElement._(_platform, create(), this, leaf: leaf);
+    try {
+      style.addChild(child.style);
+      view.add(child.view);
+      _children.add(child);
+    } catch (_) {
+      child.dispose();
+      rethrow;
+    }
+    return child;
+  }
+
+  /// Remeasures the control and reflows an already sized tree.
+  set text(String value) {
+    _checkLive();
+    if (!_leaf) throw StateError('Containers have no text');
+    view.text = value;
+    style.markDirty();
+    relayout();
+  }
+
+  /// Call on the root when the host changes size.
+  void layout({required double width, required double height}) {
+    _checkLive();
+    if (_parent != null) throw StateError('Layout must start at the root');
+    if (!width.isFinite || !height.isFinite || width < 0 || height < 0) {
+      throw ArgumentError('Expected finite, non-negative layout dimensions');
+    }
+    _viewport = (width: width, height: height);
+    style.calculateLayout(width: width, height: height);
+    _apply();
+  }
+
+  /// Apply a batch of style or structural edits using the last host size.
+  void relayout() {
+    _checkLive();
+    if (_parent != null) return _parent.relayout();
+    final size = _viewport;
+    if (size != null) layout(width: size.width, height: size.height);
+  }
+
+  void _apply() {
+    view.frame = frame;
+    for (final child in _children) {
+      child._apply();
+    }
+  }
+
+  void _checkLive() {
+    if (_disposed) throw StateError('Element disposed');
+  }
+
+  /// Removes this subtree from the parent and releases all of its resources.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    while (_children.isNotEmpty) {
+      _children.last.dispose();
+    }
+    _parent?._children.remove(this);
+    view.dispose();
+    style.dispose();
+  }
+}
