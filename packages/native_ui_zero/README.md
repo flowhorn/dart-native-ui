@@ -12,3 +12,9 @@ The [runtime manifest](tool/runtime.py) pins the framework, SDK tools,
 compiler and engine notices to one revision of
 [Flutter Zero](https://github.com/knopp/flutter_zero/tree/2750f4fc9e845f498151c1cb9b2aaab876158361).
 Update all checksums and SDK byte ranges together when changing engine revisions.
+
+Run `dart run packages/native_ui_zero/example/showcase.dart` for the
+[interactive control gallery](example/showcase.dart). Drag the slider to
+test native progress tracking or change the names to compare both SDKs.
+The [control smoke test](example/controls_smoke.dart) checks value updates,
+measurement and immediate slider feedback.

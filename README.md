@@ -11,12 +11,15 @@ Use an Apple Silicon Mac with macOS 14+, Xcode selected, Python 3 and Dart
 
 ```sh
 dart pub get
-dart run packages/native_ui_zero/example/main.dart
+dart run packages/native_ui_zero/example/showcase.dart
 ```
 
-The [Tally example](packages/native_ui_zero/example/main.dart) opens a resizable
-AppKit window. Press **+ 1**, **− 1** or **Reset** to change the label.
-Close the window to end the process.
+The [control gallery](packages/native_ui_zero/example/showcase.dart) shows all
+12 shared controls plus labels and buttons in one AppKit window. Drag the
+slider, switch the spinner on and off, change the symbol using the picker, or
+edit the fields. **Reset all** restores the starting values. **Names** lets you
+compare Dart, AppKit and UIKit spellings. The Mac always runs AppKit.
+For a minimal example, run `dart run packages/native_ui_zero/example/main.dart`.
 
 The first run compiles Yoga and the AppKit bridge, then downloads about 19 MB
 of checksum-pinned [Flutter Zero](https://github.com/knopp/flutter_zero)
@@ -34,6 +37,8 @@ Rerun the command after edits. This release host has no hot reload.
 | [native_ui_core](packages/native_ui_core) | The `NativePlatform` and `NativeView` contracts and shared Apple view ownership |
 | [native_ui](packages/native_ui) | Runtime backend selection, a retained tree and Yoga layout |
 | [native_ui_zero](packages/native_ui_zero) | A single-window Flutter Zero host for macOS that re-exports `native_ui` |
+| [native_ui_appkit_sdk](packages/native_ui_appkit_sdk) | Optional generated AppKit types such as `NSLevelIndicator` and `NSColorWell` |
+| [native_ui_uikit_sdk](packages/native_ui_uikit_sdk) | Optional generated UIKit types such as `UIPageControl` and `UICollectionView` |
 
 Add the package you need as a Git dependency. Change both the key and the
 last path component to select another package.
@@ -75,6 +80,83 @@ The entry point runs first in the CLI and again inside Zero. Put app
 initialization inside `build` or `onReady` to run it once. Zero owns the tree,
 relays window resizes and disposes the controls on close.
 
+## Use shared controls
+
+Pass a typed description to `root.control`. Read and set the returned
+element’s `value` to access native state. User edits invoke `onChanged`
+asynchronously. Programmatic updates do not send a new event. For continuous
+changes the callback reads the most recent value. A standalone backend uses
+the same descriptions with `AppKit().control(...)` or `UIKit().control(...)`.
+
+```dart
+final gain = root.control(Slider(min: 0, max: 100, value: 65));
+final level = root.control(ProgressBar());
+final readout = root.label('')..style.width = 52;
+gain.linkProgress(level, percent: readout);
+root.control(Toggle(onChanged: (on) => gain.value = on ? 100 : 0));
+```
+
+`linkProgress` updates the bar and optional fixed-width percentage label in the
+native event handler. During dragging it avoids a round trip through the Dart
+event queue. The bar value is normalized to 0–1.
+
+| Dart | AppKit | UIKit |
+| --- | --- | --- |
+| `TextField` | NSTextField | UITextField |
+| `SecureField` | NSSecureTextField | UITextField with secure entry |
+| `SearchField` | NSSearchField | UISearchBar |
+| `SegmentedControl` | NSSegmentedControl | UISegmentedControl |
+| `Picker` | NSPopUpButton | UIButton with UIMenu (iOS 14+) |
+| `DatePicker` | NSDatePicker | UIDatePicker |
+| `Toggle` | NSSwitch | UISwitch |
+| `Stepper` | NSStepper | UIStepper |
+| `Slider` | NSSlider | UISlider |
+| `ProgressBar` | NSProgressIndicator | UIProgressView |
+| `ActivityIndicator` | NSProgressIndicator | UIActivityIndicatorView |
+| `SymbolImage` | NSImageView | UIImageView |
+
+## Choose native classes per platform
+
+Import either SDK package or both. The SDKs are optional and have independent
+build hooks. [The native names example](examples/native_names/bin/main.dart)
+uses a shared segmented control with a platform-specific view.
+
+```dart
+import 'package:native_ui/native_ui.dart';
+import 'package:native_ui_appkit_sdk/appkit.dart' as ns;
+import 'package:native_ui_uikit_sdk/uikit.dart' as ui;
+
+void addIndicator(NativeElement root) {
+  switch (root.platform) {
+    case ns.AppKit kit:
+      final level = ns.NSLevelIndicator()..doubleValue = 1;
+      root.mount(kit.view(level)).style.width = 200;
+    case ui.UIKit kit:
+      final pages = ui.UIPageControl()..numberOfPages = 5;
+      root.mount(kit.view(pages)).style.width = 200;
+    default:
+      root.control(ProgressBar(value: 0.2));
+  }
+}
+```
+
+The wrapper retains a detached view independently of its Dart SDK reference.
+Yoga treats the mounted view as a leaf. Give it explicit dimensions when it
+has no intrinsic size. Keep delegates and callback targets alive as long as
+the view uses them. To try the macOS branch, run
+
+```sh
+cd examples/native_names
+dart pub get
+dart run bin/main.dart
+```
+
+The generated libraries target the Objective-C interfaces, protocols and
+enums exposed by the Xcode 27 umbrella headers. Swift-only APIs, standalone
+C functions, globals and declarations unsupported by ffigen are outside this
+coverage. Check availability before using newer methods. See
+[SDK generation](tool/README.md) for regeneration and verification.
+
 ## Embed in an existing application
 
 Run on the platform main thread. A plain Dart CLI isolate cannot own native
@@ -97,12 +179,18 @@ the host. The iOS app supplies its own window and view controller.
 ## Verify
 
 ```sh
-dart format --output=none --set-exit-if-changed packages
+dart format --output=none --set-exit-if-changed packages/native_ui{,_core,_appkit,_uikit,_zero}
 dart analyze
 dart test
+tool/test_uikit.sh
+dart run packages/native_ui_zero/example/controls_smoke.dart
 dart run packages/native_ui_zero/example/smoke.dart
 ```
 
-The last command needs a graphical Apple Silicon Mac. It clicks an AppKit
+The UIKit test uses Mac Catalyst to check native measurements, value updates
+and the target registered for slider events. It invokes the target directly
+without a UIApplication event loop. The last two commands need a graphical
+Apple Silicon Mac. The control checks verify native sizes, value updates and
+synchronous slider tracking. The window test clicks an AppKit
 button, verifies the updated label's native size, resizes the window, checks
 the Yoga coordinates and exits.

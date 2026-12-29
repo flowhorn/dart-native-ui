@@ -7,7 +7,7 @@ import 'package:native_ui_core/apple.dart';
 
 import 'bindings.dart' as ffi;
 
-export 'package:native_ui_core/apple.dart' show AppleView;
+export 'package:native_ui_core/apple.dart' show AppleView, AppleControl;
 export 'package:native_ui_core/native_ui_core.dart';
 
 /// Creates AppKit views on the main thread of an existing application.
@@ -23,6 +23,11 @@ final class AppKit extends ApplePlatform {
         createContainer: ffi.createContainer,
         createLabel: ffi.createLabel,
         createButton: ffi.createButton,
+        createControl: ffi.createControl,
+        readValue: ffi.readValue,
+        writeValue: ffi.writeValue,
+        retainView: ffi.retainView,
+        linkProgress: ffi.linkProgress,
         attach: ffi.addSubview,
         setText: ffi.setText,
         setFrame: ffi.setFrame,
@@ -81,6 +86,12 @@ final class AppKitWindow {
     }
   }
 
+  void setMinimumSize(double width, double height) {
+    _checkSize(width, height);
+    if (_window == nullptr) throw StateError('Window disposed');
+    ffi.minimumSize(_window, width, height);
+  }
+
   void resize(double width, double height) {
     _checkSize(width, height);
     if (_window == nullptr) throw StateError('Window disposed');
@@ -93,5 +104,15 @@ final class AppKitWindow {
     _window = nullptr;
     _resize.close();
     _close.close();
+  }
+}
+
+/// Adaptive AppKit drawing roles for containers and text labels.
+enum AppKitStyle { panel, separator, accentBackground, heading, secondary, number }
+
+extension AppKitStyling on AppleView {
+  void applyAppKitStyle(AppKitStyle style) {
+    if (!Platform.isMacOS) throw UnsupportedError('AppKit requires macOS');
+    ffi.style(handle, style.index);
   }
 }

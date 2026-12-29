@@ -51,6 +51,14 @@ int main(void) {
     item.submenu = [NSMenu new];
     [item.submenu addItemWithTitle:@"Close Window" action:@selector(performClose:) keyEquivalent:@"w"];
     [item.submenu addItemWithTitle:@"Quit Native UI" action:@selector(terminate:) keyEquivalent:@"q"];
+    NSMenuItem *edit = [NSMenuItem new];
+    [bar addItem:edit];
+    edit.submenu = [[NSMenu alloc] initWithTitle:@"Edit"];
+    [edit.submenu addItemWithTitle:@"Undo" action:@selector(undo:) keyEquivalent:@"z"];
+    [edit.submenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+    [edit.submenu addItemWithTitle:@"Copy" action:@selector(copy:) keyEquivalent:@"c"];
+    [edit.submenu addItemWithTitle:@"Paste" action:@selector(paste:) keyEquivalent:@"v"];
+    [edit.submenu addItemWithTitle:@"Select All" action:@selector(selectAll:) keyEquivalent:@"a"];
     NSApp.mainMenu = bar;
     [NSApp run];
     [host.engine shutDownEngine];

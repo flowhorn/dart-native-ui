@@ -21,3 +21,7 @@ Call the returned cleanup function when unmounting. Disposal removes the view
 and releases its callback. Each view is owned separately. Release children first.
 The [raw bindings](lib/bindings.dart) call a small [UIKit bridge](src/uikit.m)
 built by the Dart code asset hook for iOS.
+
+Use the shared control descriptions with `kit.control(Slider(value: 0.5))`.
+For generated native classes and methods, import the optional
+[native_ui_uikit_sdk](../native_ui_uikit_sdk) package.

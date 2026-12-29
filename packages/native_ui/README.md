@@ -24,3 +24,8 @@ Mount the root view in your host and call `layout` on resize. Text updates
 reflow the tree automatically. Call `relayout()` after changing styles or
 adding or disposing children. Call `root.dispose()` at teardown. See the
 [workspace guide](../../README.md) for host setup and examples.
+
+Use `root.control(Slider(value: 0.4))` to create a typed control.
+The returned element exposes its native `value`. For platform-specific
+classes use the optional SDK packages and `root.mount(kit.view(view))`.
+See [shared and native examples](../../README.md#use-shared-controls).

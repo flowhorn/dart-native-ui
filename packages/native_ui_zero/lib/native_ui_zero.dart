@@ -18,6 +18,8 @@ final class ZeroWindow {
   final _closed = Completer<void>();
   late final AppKitWindow _window;
 
+  void setMinimumSize(double width, double height) => _window.setMinimumSize(width, height);
+
   void resize(double width, double height) => _window.resize(width, height);
 
   void close() {

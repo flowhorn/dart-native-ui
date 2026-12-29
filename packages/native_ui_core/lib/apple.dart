@@ -1,6 +1,7 @@
 /// Common Dart ownership rules for retained NSView and UIView pointers.
 library;
 
+import 'dart:convert';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -10,15 +11,20 @@ import 'native_ui_core.dart';
 typedef Handle = Pointer<Void>;
 typedef Action = Pointer<NativeFunction<Void Function()>>;
 
-enum _Kind { container, label, button }
+enum _Kind { container, label, button, control, external }
 
 /// Each backend supplies its own symbols from an OS-specific native asset.
-abstract base class ApplePlatform implements NativePlatform {
+abstract base class ApplePlatform implements ControlPlatform, ProgressLink {
   ApplePlatform({
     required bool Function() onMainThread,
     required this._createContainer,
     required this._createLabel,
     required this._createButton,
+    required this._createControl,
+    required this._readValue,
+    required this._writeValue,
+    required this._retainView,
+    required this._linkProgress,
     required this._attach,
     required this._setText,
     required this._setFrame,
@@ -31,6 +37,30 @@ abstract base class ApplePlatform implements NativePlatform {
     }
   }
 
+  final Handle Function(Pointer<Utf8>, Action) _createControl;
+  final Pointer<Utf8> Function(Handle) _readValue;
+  final void Function(Handle, Pointer<Utf8>) _writeValue;
+  final Handle Function(Handle) _retainView;
+  final void Function(Handle, Handle, Handle) _linkProgress;
+
+  /// Mirror the normalized slider position on the native event thread, even
+  /// while the OS runs a tracking loop. The optional label needs a fixed width.
+  @override
+  void linkProgress(
+    ControlView<double> slider,
+    ControlView<double> progress, {
+    NativeView? percent,
+  }) {
+    if (slider is! AppleControl<double> ||
+        slider.spec is! Slider ||
+        progress is! AppleControl<double> ||
+        progress.spec is! ProgressBar ||
+        (percent != null && (percent is! AppleView || percent._kind != .label))) {
+      throw ArgumentError('Expected a slider, progress bar and optional label');
+    }
+    _linkProgress(slider.handle, progress.handle, (percent as AppleView?)?.handle ?? nullptr);
+  }
+
   final Handle Function() _createContainer;
   final Handle Function(Pointer<Utf8>, double) _createLabel;
   final Handle Function(Pointer<Utf8>, Action) _createButton;
@@ -40,6 +70,35 @@ abstract base class ApplePlatform implements NativePlatform {
   final void Function(Handle, Pointer<Double>) _measure;
   final void Function(Handle) _press;
   final void Function(Handle) _release;
+
+  /// Takes an independent retain on a detached NSView or UIView. The caller
+  /// continues to own the original reference and any delegate or target.
+  AppleView wrap(Pointer pointer) => AppleView._(this, .external, _retainView(pointer.cast()));
+
+  @override
+  AppleControl<T> control<T>(Control<T> spec) {
+    final config = jsonEncode({'kind': spec.kind, ...spec.options});
+    late final AppleControl<T> view;
+    final action = NativeCallable<Void Function()>.listener(() {
+      if (!view.isDisposed) spec.onChanged?.call(view.value);
+    });
+    try {
+      final handle = using(
+        (arena) => _createControl(config.toNativeUtf8(allocator: arena), action.nativeFunction),
+      );
+      view = AppleControl._(this, handle, action, spec);
+    } catch (_) {
+      action.close();
+      rethrow;
+    }
+    try {
+      view.value = spec.initial;
+      return view;
+    } catch (_) {
+      view.dispose();
+      rethrow;
+    }
+  }
 
   @override
   AppleView container() => AppleView._(this, .container, _createContainer());
@@ -129,7 +188,9 @@ final class AppleView implements NativeView {
 
   @override
   set text(String value) {
-    if (_kind == .container) throw StateError('Containers have no text');
+    if (_kind != .label && _kind != .button) {
+      throw StateError('Set text on labels and buttons only');
+    }
     using((arena) => _platform._setText(handle, value.toNativeUtf8(allocator: arena)));
   }
 
@@ -146,5 +207,38 @@ final class AppleView implements NativeView {
     _handle = nullptr;
     _parent = null;
     _action?.close();
+  }
+}
+
+final class AppleControl<T> extends AppleView implements ControlView<T> {
+  AppleControl._(
+    ApplePlatform platform,
+    Handle handle,
+    NativeCallable<Void Function()> action,
+    this.spec,
+  ) : super._(platform, .control, handle, action);
+
+  final Control<T> spec;
+
+  @override
+  T get value {
+    final pointer = _platform._readValue(handle);
+    if (pointer == nullptr) throw StateError('Cannot read ${spec.kind}');
+    try {
+      final raw = jsonDecode(pointer.toDartString());
+      if (spec is Toggle || spec is ActivityIndicator) return (raw == true || raw == 1) as T;
+      if (spec is DatePicker) return DateTime.fromMillisecondsSinceEpoch((raw as num).round()) as T;
+      if (spec is RangeControl) return (raw as num).toDouble() as T;
+      return raw as T;
+    } finally {
+      malloc.free(pointer);
+    }
+  }
+
+  @override
+  set value(T next) {
+    spec.validate(next);
+    final json = jsonEncode(next is DateTime ? next.millisecondsSinceEpoch : next);
+    using((arena) => _platform._writeValue(handle, json.toNativeUtf8(allocator: arena)));
   }
 }

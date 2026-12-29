@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 
 typedef void (*Action)(void);
+#import "controls.h"
 
 @interface NUIMobileButton : UIButton
 @property(nonatomic) Action callback;
@@ -46,7 +47,7 @@ void nui_uikit_frame(UIView *view, double x, double y, double width, double heig
 }
 
 void nui_uikit_measure(UIView *view, double *out) {
-  CGSize size = view.intrinsicContentSize;
+  CGSize size = nuiSize(view);
   out[0] = MAX(0, ceil(size.width));
   out[1] = MAX(0, ceil(size.height));
 }
@@ -58,5 +59,6 @@ void nui_uikit_press(UIButton *button) {
 void nui_uikit_release(void *handle) {
   UIView *view = (__bridge_transfer UIView *)handle;
   if ([view isKindOfClass:NUIMobileButton.class]) ((NUIMobileButton *)view).callback = NULL;
+  nuiDisconnect(view);
   [view removeFromSuperview];
 }

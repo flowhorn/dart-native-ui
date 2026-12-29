@@ -56,3 +56,25 @@ external void resizeWindow(Handle window, double width, double height);
 
 @Native<Void Function(Handle)>(symbol: 'nui_appkit_close')
 external void closeWindow(Handle window);
+
+@Native<Handle Function(Pointer<Utf8>, Action)>(symbol: 'nui_appkit_control')
+external Handle createControl(Pointer<Utf8> config, Action action);
+
+/// The caller frees the returned UTF-8 JSON with malloc.free.
+@Native<Pointer<Utf8> Function(Handle)>(symbol: 'nui_appkit_read')
+external Pointer<Utf8> readValue(Handle view);
+
+@Native<Void Function(Handle, Pointer<Utf8>)>(symbol: 'nui_appkit_write')
+external void writeValue(Handle view, Pointer<Utf8> value);
+
+@Native<Handle Function(Handle)>(symbol: 'nui_appkit_retain_view')
+external Handle retainView(Handle view);
+
+@Native<Void Function(Handle, Int)>(symbol: 'nui_appkit_style')
+external void style(Handle view, int role);
+
+@Native<Void Function(Handle, Double, Double)>(symbol: 'nui_appkit_min_size')
+external void minimumSize(Handle window, double width, double height);
+
+@Native<Void Function(Handle, Handle, Handle)>(symbol: 'nui_appkit_link')
+external void linkProgress(Handle slider, Handle progress, Handle percent);

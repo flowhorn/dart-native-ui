@@ -12,4 +12,5 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     frameworks: ['Foundation', 'UIKit'],
     flags: ['-fobjc-arc'],
   ).run(input: input, output: output);
+  output.dependencies.add(input.packageRoot.resolve('src/controls.h'));
 });

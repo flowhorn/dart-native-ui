@@ -2,3 +2,7 @@ include: package:lints/recommended.yaml
 
 formatter:
   page_width: 100
+
+analyzer:
+  exclude:
+    - packages/*_sdk/lib/sdk.g.dart

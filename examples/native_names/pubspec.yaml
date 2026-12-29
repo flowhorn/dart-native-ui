@@ -1,0 +1,13 @@
+name: native_names
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui_zero:
+    path: ../../packages/native_ui_zero
+  native_ui_appkit_sdk:
+    path: ../../packages/native_ui_appkit_sdk
+  native_ui_uikit_sdk:
+    path: ../../packages/native_ui_uikit_sdk
+dev_dependencies:
+  lints: ^6.1.0

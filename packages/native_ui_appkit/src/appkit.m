@@ -1,13 +1,31 @@
 #import <AppKit/AppKit.h>
 
 typedef void (*Action)(void);
+#import "controls.h"
 typedef void (*Resize)(double, double);
 
 // Yoga and UIKit both measure from the top left.
 @interface NUIContainer : NSView
+@property(nonatomic) NSInteger role;
 @end
 @implementation NUIContainer
 - (BOOL)isFlipped { return YES; }
+- (void)drawRect:(NSRect)dirty {
+  if (_role == 1) {
+    NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(self.bounds, 0.5, 0.5)
+                                                        xRadius:12 yRadius:12];
+    [NSColor.controlBackgroundColor setFill];
+    [path fill];
+    [NSColor.separatorColor setStroke];
+    [path stroke];
+  } else if (_role == 2) {
+    [NSColor.separatorColor setFill];
+    NSRectFill(self.bounds);
+  } else if (_role == 3) {
+    [[NSColor.controlAccentColor colorWithAlphaComponent:0.12] setFill];
+    [[NSBezierPath bezierPathWithRoundedRect:self.bounds xRadius:10 yRadius:10] fill];
+  }
+}
 @end
 
 @interface NUIButton : NSButton
@@ -55,7 +73,7 @@ void nui_appkit_frame(NSView *view, double x, double y, double width, double hei
 }
 
 void nui_appkit_measure(NSView *view, double *out) {
-  NSSize size = view.intrinsicContentSize;
+  NSSize size = nuiSize(view);
   out[0] = MAX(0, ceil(size.width));
   out[1] = MAX(0, ceil(size.height));
 }
@@ -65,6 +83,7 @@ void nui_appkit_press(NSButton *button) { [button performClick:nil]; }
 void nui_appkit_release(void *handle) {
   NSView *view = (__bridge_transfer NSView *)handle;
   if ([view isKindOfClass:NUIButton.class]) ((NUIButton *)view).callback = NULL;
+  nuiDisconnect(view);
   [view removeFromSuperview];
 }
 
@@ -114,4 +133,21 @@ void nui_appkit_close(void *handle) {
   window.closed = NULL;
   if (window.visible) [window close];
   window.contentView = nil;
+}
+
+void nui_appkit_min_size(NSWindow *window, double width, double height) {
+  window.contentMinSize = NSMakeSize(width, height);
+}
+
+void nui_appkit_style(NSView *view, NSInteger role) {
+  if ([view isKindOfClass:NUIContainer.class]) {
+    ((NUIContainer *)view).role = role + 1;
+    view.needsDisplay = YES;
+  } else if ([view isKindOfClass:NSTextField.class]) {
+    NSTextField *label = (NSTextField *)view;
+    CGFloat size = label.font.pointSize;
+    if (role == 3) label.font = [NSFont systemFontOfSize:size weight:NSFontWeightSemibold];
+    if (role == 4) label.textColor = NSColor.secondaryLabelColor;
+    if (role == 5) label.font = [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightMedium];
+  }
 }

@@ -31,3 +31,7 @@ The caller owns each view individually. The raw FFI functions in
 [bindings.dart](lib/bindings.dart) target the [AppKit bridge](src/appkit.m).
 Each create function returns a retained object. Release it once, before
 closing any callback used by the object.
+
+Use the shared control descriptions with `kit.control(Slider(value: 0.5))`.
+For generated native classes and methods, import the optional
+[native_ui_appkit_sdk](../native_ui_appkit_sdk) package.

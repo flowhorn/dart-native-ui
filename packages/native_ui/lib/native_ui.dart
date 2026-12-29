@@ -65,10 +65,30 @@ final class NativeElement {
   NativeElement button(String title, {required void Function() onPressed}) =>
       _add(() => _platform.button(title, onPressed: onPressed));
 
-  NativeElement _add(NativeView Function() create, {bool leaf = true}) {
+  NativePlatform get platform => _platform;
+
+  /// Adds a managed platform view as a measured leaf. Ownership transfers
+  /// to this tree. Use an explicit width/height for views without intrinsic size.
+  NativeElement mount(NativeView view) => _add(() => view);
+
+  ControlElement<T> control<T>(Control<T> spec) {
+    _checkContainer();
+    final backend = _platform;
+    if (backend is! ControlPlatform) throw UnsupportedError('Host has no control catalog');
+    return _attach(ControlElement<T>._(backend, backend.control(spec), this));
+  }
+
+  void _checkContainer() {
     _checkLive();
     if (_leaf) throw StateError('Only containers can own children');
-    final child = NativeElement._(_platform, create(), this, leaf: leaf);
+  }
+
+  NativeElement _add(NativeView Function() create, {bool leaf = true}) {
+    _checkContainer();
+    return _attach(NativeElement._(_platform, create(), this, leaf: leaf));
+  }
+
+  E _attach<E extends NativeElement>(E child) {
     try {
       style.addChild(child.style);
       view.add(child.view);
@@ -109,8 +129,13 @@ final class NativeElement {
     if (size != null) layout(width: size.width, height: size.height);
   }
 
+  ViewFrame? _applied;
   void _apply() {
-    view.frame = frame;
+    final next = frame;
+    if (_applied != next) {
+      view.frame = next;
+      _applied = next;
+    }
     for (final child in _children) {
       child._apply();
     }
@@ -130,5 +155,27 @@ final class NativeElement {
     _parent?._children.remove(this);
     view.dispose();
     style.dispose();
+  }
+}
+
+final class ControlElement<T> extends NativeElement {
+  ControlElement._(NativePlatform platform, this.controlView, NativeElement parent)
+    : super._(platform, controlView, parent, leaf: true);
+
+  final ControlView<T> controlView;
+  T get value => controlView.value;
+  set value(T next) {
+    _checkLive();
+    // Value controls keep a stable intrinsic size across changes.
+    controlView.value = next;
+  }
+}
+
+extension SliderLink on ControlElement<double> {
+  /// Mirrors the normalized slider position natively without a Dart round trip.
+  void linkProgress(ControlElement<double> progress, {NativeElement? percent}) {
+    final host = platform;
+    if (host is! ProgressLink) throw UnsupportedError('Native tracking is unavailable');
+    host.linkProgress(controlView, progress.controlView, percent: percent?.view);
   }
 }
