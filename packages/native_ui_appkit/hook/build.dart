@@ -17,7 +17,7 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     language: .objectiveC,
     sources: ['src/appkit.m', sdk.resolve('dart_api_dl.c').toFilePath()],
     includes: [sdk.toFilePath(), dispatch.resolve('.').toFilePath()],
-    frameworks: ['Foundation', 'AppKit'],
+    frameworks: ['Foundation', 'AppKit', 'QuartzCore'],
     flags: ['-fobjc-arc'],
   ).run(input: input, output: output);
   output.dependencies.addAll([dispatch, input.packageRoot.resolve('src/controls.h')]);

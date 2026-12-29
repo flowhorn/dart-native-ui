@@ -1,4 +1,24 @@
 #import <objc/runtime.h>
+#import <QuartzCore/QuartzCore.h>
+
+// AppKit adds an explicit fill animation during updateLayer, after the
+// doubleValue setter returns. A zero-duration context around the setter
+// cannot prevent it. Keep the native drawing and the view's own animations.
+static void finishProgressAnimations(CALayer *layer) {
+  for (CALayer *child in layer.sublayers) {
+    [child removeAllAnimations];
+    finishProgressAnimations(child);
+  }
+}
+
+@interface NUIProgressBar : NSProgressIndicator
+@end
+@implementation NUIProgressBar
+- (void)updateLayer {
+  [super updateLayer];
+  if (!self.indeterminate) finishProgressAnimations(self.layer);
+}
+@end
 
 // NSControl targets are weak. Retain one target per control, and clear the
 // Dart trampoline before releasing the view, even if a host retains it.
@@ -85,8 +105,9 @@ void *nui_appkit_control(const char *json, Action callback) {
     picker.datePickerElements = NSDatePickerElementFlagYearMonthDay;
     view = picker;
   } else if ([kind isEqual:@"progress"] || [kind isEqual:@"activity"]) {
-    NSProgressIndicator *progress = [NSProgressIndicator new];
-    progress.indeterminate = [kind isEqual:@"activity"];
+    BOOL activity = [kind isEqual:@"activity"];
+    NSProgressIndicator *progress = activity ? [NSProgressIndicator new] : [NUIProgressBar new];
+    progress.indeterminate = activity;
     progress.style = progress.indeterminate ? NSProgressIndicatorStyleSpinning : NSProgressIndicatorStyleBar;
     progress.displayedWhenStopped = YES;
     progress.minValue = 0;

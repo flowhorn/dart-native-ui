@@ -38,10 +38,13 @@ Future<void> main() {
       run(handle(slider), handle(bar), handle(label), complete.nativeFunction);
       final matches = await result.future;
       complete.close();
+      if (matches == -1) {
+        throw StateError('The progress presentation layer did not catch up with the Dart value');
+      }
       if (matches != 101) {
         throw StateError('Only $matches/101 updates reached native controls during tracking');
       }
-      print('All $matches Dart callbacks updated the label and progress bar during tracking.');
+      print('All $matches tracking callbacks and the progress presentation check passed.');
       window.close();
     },
   );

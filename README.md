@@ -106,6 +106,9 @@ can safely enter the creating Dart isolate. Otherwise they queue callbacks
 on that isolate, combining pending edits into the latest value and delivering
 each button press separately.
 
+On macOS, the managed `ProgressBar` displays the latest value without
+AppKit’s default fill animation. The activity spinner keeps its animation.
+
 | Dart | AppKit | UIKit |
 | --- | --- | --- |
 | `TextField` | NSTextField | UITextField |
@@ -198,6 +201,7 @@ queued callback behavior and disposal without a UIApplication event loop.
 The last three commands need a graphical Apple Silicon Mac. The tracking
 test sends 101 AppKit slider actions in event tracking mode. After each
 action it checks that Dart has already updated a label and a progress bar.
+It also checks the bar’s Core Animation presentation layers after a value jump.
 The control smoke test checks native sizes and value updates. The window
 test clicks an AppKit button, verifies the updated label's native size,
 resizes the window, checks the Yoga coordinates and exits.
