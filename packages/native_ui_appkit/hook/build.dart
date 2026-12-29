@@ -20,5 +20,9 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     frameworks: ['Foundation', 'AppKit', 'QuartzCore'],
     flags: ['-fobjc-arc'],
   ).run(input: input, output: output);
-  output.dependencies.addAll([dispatch, input.packageRoot.resolve('src/controls.h')]);
+  output.dependencies.addAll([
+    dispatch,
+    dispatch.resolve('nui_values.h'),
+    input.packageRoot.resolve('src/controls.h'),
+  ]);
 });

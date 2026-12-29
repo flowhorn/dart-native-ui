@@ -13,6 +13,9 @@ external bool onMainThread();
 @Native<Handle Function()>(symbol: 'nui_appkit_container')
 external Handle createContainer();
 
+@Native<Handle Function(Double)>(symbol: 'nui_appkit_glass')
+external Handle createGlass(double cornerRadius);
+
 @Native<Handle Function(Pointer<Utf8>, Double)>(symbol: 'nui_appkit_label')
 external Handle createLabel(Pointer<Utf8> text, double fontSize);
 
@@ -48,10 +51,20 @@ Handle openWindow(
   double width,
   double height,
   Resize onResize,
-  Action onClose,
-) => _openWindow(root, title, width, height, onResize, onClose, NativeApi.initializeApiDLData);
+  Action onClose, [
+  Handle? sidebar,
+]) => _openWindow(
+  root,
+  title,
+  width,
+  height,
+  onResize,
+  onClose,
+  NativeApi.initializeApiDLData,
+  sidebar ?? nullptr,
+);
 
-@Native<Handle Function(Handle, Pointer<Utf8>, Double, Double, Resize, Action, Handle)>(
+@Native<Handle Function(Handle, Pointer<Utf8>, Double, Double, Resize, Action, Handle, Handle)>(
   symbol: 'nui_appkit_window',
 )
 external Handle _openWindow(
@@ -62,6 +75,7 @@ external Handle _openWindow(
   Resize onResize,
   Action onClose,
   Handle api,
+  Handle sidebar,
 );
 
 @Native<Void Function(Handle, Double, Double)>(symbol: 'nui_appkit_resize')

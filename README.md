@@ -6,7 +6,7 @@ measures their content and handles input.
 
 ## Try it on macOS
 
-Use an Apple Silicon Mac with macOS 14+, Xcode selected, Python 3 and Dart
+Use an Apple Silicon Mac with macOS 14+, Xcode 26 or newer selected, Python 3 and Dart
 3.13 or later in the 3.x series. From the repository root, run
 
 ```sh
@@ -14,11 +14,14 @@ dart pub get
 dart run packages/native_ui_zero/example/showcase.dart
 ```
 
-The [control gallery](packages/native_ui_zero/example/showcase.dart) shows all
-12 shared controls plus labels and buttons in one AppKit window. Drag the
-slider, switch the spinner on and off, change the symbol using the picker, or
-edit the fields. **Reset all** restores the starting values. **Names** lets you
-compare Dart, AppKit and UIKit spellings. The Mac always runs AppKit.
+The [gallery](packages/native_ui_zero/example/gallery.dart) demonstrates 30
+shared controls and field variants in one AppKit window. Select **Controls**,
+**Fields**, or **Navigation** in the sidebar. Try the slider, enter a decimal
+or edit a note in one tab and switch to another. Open the research folder
+and field notes, then use Back to revisit a page. **Reset all** restores
+the sample values. **Names** switches labels between Dart, AppKit and UIKit.
+The Mac always renders AppKit controls.
+
 For a minimal example, run `dart run packages/native_ui_zero/example/main.dart`.
 
 The first run compiles Yoga and the AppKit bridge, then downloads about 19 MB
@@ -26,7 +29,9 @@ of checksum-pinned [Flutter Zero](https://github.com/knopp/flutter_zero)
 runtime and compiler artifacts into `.dart_tool/native_ui_zero`. The launcher
 uses the installed Dart SDK for build hooks and the matched Zero tools for
 AOT compilation. It creates a temporary app bundle and leaves the SDK unchanged.
-Rerun the command after edits. This release host has no hot reload.
+Rerun the command after edits. The upstream [Flutter Zero debug toolchain](https://github.com/knopp/flutter_zero/blob/2750f4fc9e845f498151c1cb9b2aaab876158361/dev/smoke_test/main.dart)
+supports hot reload. This launcher builds an AOT release bundle, so it has no
+VM service or hot reload. The native tree is built once on startup.
 
 ## Pick a package
 
@@ -112,17 +117,67 @@ AppKit’s default fill animation. The activity spinner keeps its animation.
 | Dart | AppKit | UIKit |
 | --- | --- | --- |
 | `TextField` | NSTextField | UITextField |
+| `UsernameField`, `EmailField`, `PhoneField`, `UrlField` | NSTextField | UITextField |
+| `PostalCodeField`, `OneTimeCodeField` | NSTextField | UITextField |
+| `IntegerField`, `DecimalField` | NSTextField + NSFormatter | UITextField + delegate |
+| `TextArea` | NSTextView in NSScrollView | UITextView |
 | `SecureField` | NSSecureTextField | UITextField with secure entry |
 | `SearchField` | NSSearchField | UISearchBar |
 | `SegmentedControl` | NSSegmentedControl | UISegmentedControl |
 | `Picker` | NSPopUpButton | UIButton with UIMenu (iOS 14+) |
-| `DatePicker` | NSDatePicker | UIDatePicker |
+| `DatePicker`, `TimePicker`, `DateTimePicker` | NSDatePicker | UIDatePicker |
+| `Checkbox` | NSButton | UIButton with checkmark states |
+| `Rating` | NSLevelIndicator | UISegmentedControl |
+| `ColorWell` | NSColorWell | UIColorWell (iOS 14+) |
+| `PageControl` | NSSegmentedControl | UIPageControl |
+| `NavigationBar` | NSStackView with title and optional Back button | UINavigationBar |
+| `TabBar` | NSSegmentedControl | UITabBar |
+| `Sidebar` | NSTableView source list | UITableView |
 | `Toggle` | NSSwitch | UISwitch |
 | `Stepper` | NSStepper | UIStepper |
 | `Slider` | NSSlider | UISlider |
 | `ProgressBar` | NSProgressIndicator | UIProgressView |
 | `ActivityIndicator` | NSProgressIndicator | UIActivityIndicatorView |
 | `SymbolImage` | NSImageView | UIImageView |
+
+Specialized text fields supply native input hints. They keep values as
+strings, including leading zeroes, partially typed numbers and decimal
+separators. Validate completed values in your application. Ratings run
+from 0 to 5, colors use opaque sRGB integers (`0xRRGGBB`), and page and
+tab indices start at zero.
+
+## Navigate and use glass
+
+`NavigationStack` uses Yoga and the platform's native navigation bar.
+Covered pages keep their native views and edits. Back and `pop()` dispose
+the top page, while `popToRoot()` leaves only the first page.
+
+```dart
+final stack = NavigationStack(root);
+stack.push('Library', (page) {
+  page.button('Open notes', onPressed: () {
+    stack.push('Notes', (detail) {
+      detail.control(const TextArea());
+    });
+  });
+});
+```
+
+The stack is managed in Dart. It does not install a UIKit navigation
+controller or provide interactive swipe transitions. For tabbed content,
+use `TabBar` and show the selected page in `onChanged`. The [gallery](packages/native_ui_zero/example/gallery.dart)
+keeps each tab mounted and switches its Yoga display mode.
+
+Pass `sidebar: Sidebar(['Home', 'Saved'], onChanged: selectPage)` to
+`runNativeUi` or `AppKitWindow` for a collapsible AppKit split view with
+a toolbar toggle. Yoga receives the detail pane's available size. The
+standalone `Sidebar` control works on both platforms. On iOS your host
+chooses where to mount the list and the detail view.
+
+Use `final actions = root.glass(cornerRadius: 18);` like a container.
+The system renders NSGlassEffectView on macOS 26+ and UIGlassEffect in
+UIVisualEffectView on iOS 26+. Older systems use native blur. Build with
+an Apple SDK that includes the OS 26 APIs.
 
 ## Choose native classes per platform
 
@@ -192,13 +247,14 @@ dart analyze
 dart test
 tool/test_uikit.sh
 tool/test_tracking.sh
+dart run packages/native_ui_zero/test/navigation.dart
 dart run packages/native_ui_zero/example/controls_smoke.dart
 dart run packages/native_ui_zero/example/smoke.dart
 ```
 
 The UIKit test uses Mac Catalyst to check measurements, value updates,
 synchronous callbacks and disposal with simulated VM ownership and no UIApplication event loop.
-The last three commands need a graphical Apple Silicon Mac. The tracking
+The last four commands need a graphical Apple Silicon Mac. The tracking
 test sends 101 AppKit slider actions in event tracking mode. After each
 action it checks that Dart has already updated a label and a progress bar.
 It also checks the bar’s Core Animation presentation layers after a value jump.

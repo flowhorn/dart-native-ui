@@ -17,10 +17,11 @@ typedef _Action = NativeCallable<Void Function()>;
 enum _Kind { container, label, button, control, external }
 
 /// Each backend supplies its own symbols from an OS-specific native asset.
-abstract base class ApplePlatform implements ControlPlatform {
+abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
   ApplePlatform({
     required bool Function() onMainThread,
     required this._createContainer,
+    required this._createGlass,
     required this._createLabel,
     required this._createButton,
     required this._createControl,
@@ -45,6 +46,7 @@ abstract base class ApplePlatform implements ControlPlatform {
   final Handle Function(Handle) _retainView;
 
   final Handle Function() _createContainer;
+  final Handle Function(double) _createGlass;
   final Handle Function(Pointer<Utf8>, double) _createLabel;
   final Handle Function(Pointer<Utf8>, Action) _createButton;
   final void Function(Handle, Handle) _attach;
@@ -62,12 +64,14 @@ abstract base class ApplePlatform implements ControlPlatform {
     void Function(V)? onEvent,
     V Function(_Action? action) create,
   ) {
-    late final V view;
+    // Some native controls select a default row during construction.
+    V? view;
     final action = onEvent == null
         ? null
         : _Action.isolateLocal(
             Zone.current.bindCallbackGuarded(() {
-              if (!view.isDisposed) onEvent(view);
+              final current = view;
+              if (current != null && !current.isDisposed) onEvent(current);
             }),
           );
     try {
@@ -103,6 +107,14 @@ abstract base class ApplePlatform implements ControlPlatform {
 
   @override
   AppleView container() => AppleView._(this, .container, _createContainer());
+
+  @override
+  AppleView glass({double cornerRadius = 18}) {
+    if (!cornerRadius.isFinite || cornerRadius < 0) {
+      throw ArgumentError.value(cornerRadius, 'cornerRadius');
+    }
+    return AppleView._(this, .container, _createGlass(cornerRadius));
+  }
 
   @override
   AppleView label(String text, {double fontSize = 14}) {
@@ -220,8 +232,12 @@ final class AppleControl<T> extends AppleView implements ControlView<T> {
     if (pointer == nullptr) throw StateError('Cannot read ${spec.kind}');
     try {
       final raw = jsonDecode(pointer.toDartString());
-      if (spec is Toggle || spec is ActivityIndicator) return (raw == true || raw == 1) as T;
-      if (spec is DatePicker) return DateTime.fromMillisecondsSinceEpoch((raw as num).round()) as T;
+      if (spec is Toggle || spec is Checkbox || spec is ActivityIndicator) {
+        return (raw == true || raw == 1) as T;
+      }
+      if (spec is TemporalControl) {
+        return DateTime.fromMillisecondsSinceEpoch((raw as num).round()) as T;
+      }
       if (spec is RangeControl) return (raw as num).toDouble() as T;
       return raw as T;
     } finally {

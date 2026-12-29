@@ -13,6 +13,9 @@ external bool onMainThread();
 @Native<Handle Function()>(symbol: 'nui_uikit_container')
 external Handle createContainer();
 
+@Native<Handle Function(Double)>(symbol: 'nui_uikit_glass')
+external Handle createGlass(double cornerRadius);
+
 @Native<Handle Function(Pointer<Utf8>, Double)>(symbol: 'nui_uikit_label')
 external Handle createLabel(Pointer<Utf8> text, double fontSize);
 

@@ -13,6 +13,8 @@ import 'package:yoga/yoga.dart';
 export 'package:native_ui_core/native_ui_core.dart';
 export 'package:yoga/yoga.dart';
 
+part 'src/navigation.dart';
+
 NativePlatform defaultPlatform() {
   if (Platform.isMacOS) return AppKit();
   if (Platform.isIOS) return UIKit();
@@ -58,6 +60,14 @@ final class NativeElement {
   }
 
   NativeElement container() => _add(_platform.container, leaf: false);
+
+  /// Use for small floating controls. Add children and set Yoga padding
+  /// just as you would for a regular container.
+  NativeElement glass({double cornerRadius = 18}) {
+    final backend = _platform;
+    if (backend is! GlassPlatform) throw UnsupportedError('Host has no glass container');
+    return _add(() => backend.glass(cornerRadius: cornerRadius), leaf: false);
+  }
 
   NativeElement label(String text, {double fontSize = 14}) =>
       _add(() => _platform.label(text, fontSize: fontSize));

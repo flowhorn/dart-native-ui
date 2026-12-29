@@ -29,7 +29,7 @@ static void notify(void) { assert(current == owner); count++; }
 
 static UIView *create(NSString *kind, NSString *value) {
   NSString *json = [NSString stringWithFormat:
-    @"{\"kind\":\"%@\",\"min\":0,\"max\":10,\"step\":1,\"items\":[\"A\",\"B\"]}", kind];
+    @"{\"kind\":\"%@\",\"pages\":4,\"min\":0,\"max\":10,\"step\":1,\"items\":[\"A\",\"B\"]}", kind];
   void *handle = nui_uikit_control(json.UTF8String, notify, &api);
   assert(handle);
   UIView *view = (__bridge UIView *)handle;
@@ -51,13 +51,34 @@ int main(void) {
     owns = false;
     assert(!nui_uikit_button("Unsupported", notify, &api));
     owns = true;
+    void *glass = nui_uikit_glass(18);
+    void *label = nui_uikit_label("Glass", 14);
+    nui_uikit_add((__bridge UIView *)glass, (__bridge UIView *)label);
+    assert(((__bridge UIView *)label).superview == ((__bridge UIVisualEffectView *)glass).contentView);
+    nui_uikit_release(label);
+    nui_uikit_release(glass);
     NSArray *views = @[
       create(@"text", @"\"Hello\""), create(@"search", @"\"Moon\""),
       create(@"secure", @"\"abc\""), create(@"toggle", @"true"),
       create(@"stepper", @"4"), create(@"segments", @"1"),
       create(@"picker", @"1"), create(@"date", @"1767225600000"),
+      create(@"checkbox", @"true"), create(@"rating", @"4"), create(@"pages", @"2"),
+      create(@"color", @"1100550"), create(@"area", @"\"Testing\\n123\""),
+      create(@"time", @"1767225600000"), create(@"datetime", @"1767225600000"),
+      create(@"sidebar", @"1"), create(@"navigation", @"\"Library\""), create(@"tabs", @"1"),
       create(@"symbol", @"\"heart\""), create(@"activity", @"true"),
     ];
+    for (NSString *purpose in @[@"username", @"email", @"phone", @"url", @"code", @"postal", @"integer", @"decimal"]) {
+      NSString *json = [NSString stringWithFormat:@"{\"kind\":\"text\",\"purpose\":\"%@\"}", purpose];
+      void *handle = nui_uikit_control(json.UTF8String, notify, &api);
+      UITextField *field = (__bridge UITextField *)handle;
+      assert(field.textContentType.length || field.delegate);
+      if (field.delegate) {
+        assert(![field.delegate textField:field shouldChangeCharactersInRange:NSMakeRange(0, 0) replacementString:@"x"]);
+        assert([field.delegate textField:field shouldChangeCharactersInRange:NSMakeRange(0, 0) replacementString:@"0."] == [purpose isEqual:@"decimal"]);
+      }
+      nui_uikit_release(handle);
+    }
     UISlider *slider = (UISlider *)create(@"slider", @"5");
     UIProgressView *bar = (UIProgressView *)create(@"progress", @"0");
 

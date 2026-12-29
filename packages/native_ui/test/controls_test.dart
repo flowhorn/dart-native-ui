@@ -18,4 +18,26 @@ void main() {
     expect(() => picker.validate(2), throwsRangeError);
     expect(() => SegmentedControl([]), throwsRangeError);
   });
+
+  test('navigation, color, rating and page values stay in range', () {
+    expect(() => TabBar([]), throwsRangeError);
+    expect(() => Sidebar(['A', 'B'], icons: ['a']), throwsArgumentError);
+    expect(() => PageControl(pages: 0), throwsArgumentError);
+    expect(() => PageControl(pages: 2, selection: 2), throwsRangeError);
+    expect(() => ColorWell(value: 0x1000000), throwsRangeError);
+    expect(() => Rating(value: 6), throwsRangeError);
+    final icons = ['house'];
+    final sidebar = Sidebar(['Home'], icons: icons);
+    icons.clear();
+    expect(sidebar.icons, ['house']);
+  });
+
+  test('text input purposes keep editing values as strings', () {
+    expect(const DecimalField(value: '12.30').initial, '12.30');
+    expect(const IntegerField(value: '-').initial, '-');
+    expect(const OneTimeCodeField(value: '0031').initial, '0031');
+    expect(const EmailField().options['purpose'], 'email');
+    expect(const PhoneField().options['purpose'], 'phone');
+    expect(const TextField().options, {'placeholder': ''});
+  });
 }

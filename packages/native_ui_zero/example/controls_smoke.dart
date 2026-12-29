@@ -6,10 +6,12 @@ void check(bool condition, String message) {
 
 Future<void> main() => runNativeUi(
   title: 'Control checks',
-  height: 550,
+  width: 650,
+  height: 680,
   build: (root) {
     root.style
-      ..gap = 8
+      ..gap = 4
+      ..flexWrap = .wrap
       ..alignItems = .center;
 
     void roundTrip<T>(Control<T> spec, T next) {
@@ -22,6 +24,24 @@ Future<void> main() => runNativeUi(
     roundTrip(const TextField(), 'Zoë 🌲');
     roundTrip(const SecureField(), 'abc');
     roundTrip(const SearchField(), 'Arts');
+    roundTrip(const TextArea(), 'First line\nSecond line');
+    roundTrip(const UsernameField(), 'harper');
+    roundTrip(const EmailField(), 'hello@example.com');
+    roundTrip(const UrlField(), 'https://example.com');
+    roundTrip(const PhoneField(), '+1 555 0100');
+    roundTrip(const PostalCodeField(), '01912');
+    roundTrip(const OneTimeCodeField(), '000123');
+    roundTrip(const IntegerField(), '-12');
+    roundTrip(const DecimalField(), '12.30');
+    roundTrip(const Checkbox(), true);
+    roundTrip(Rating(value: 2), 5);
+    roundTrip(PageControl(pages: 4), 2);
+    roundTrip(ColorWell(value: 0xFFA933), 0x1042CF);
+    roundTrip(TimePicker(value: DateTime(2026, 2, 1, 8)), DateTime(2026, 2, 1, 13, 30));
+    roundTrip(DateTimePicker(value: DateTime(2026, 1)), DateTime(2026, 6, 30, 12));
+    roundTrip(Sidebar(['One', 'Two']), 1);
+    roundTrip(NavigationBar('Library'), 'Books');
+    roundTrip(TabBar(['Library', 'Settings']), 1);
     roundTrip(const Toggle(), true);
     roundTrip(Stepper(value: 3), 9.0);
     roundTrip(SegmentedControl(['A', 'B']), 1);

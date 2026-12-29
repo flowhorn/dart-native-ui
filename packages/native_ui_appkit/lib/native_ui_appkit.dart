@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 
 import 'package:native_ui_core/apple.dart';
+import 'package:native_ui_core/native_ui_core.dart' show Sidebar;
 
 import 'bindings.dart' as ffi;
 
@@ -22,6 +23,7 @@ final class AppKit extends ApplePlatform {
     : super(
         onMainThread: ffi.onMainThread,
         createContainer: ffi.createContainer,
+        createGlass: ffi.createGlass,
         createLabel: ffi.createLabel,
         createButton: ffi.createButton,
         createControl: ffi.createControl,
@@ -46,6 +48,7 @@ final class AppKitWindow {
     required double height,
     required void Function(double, double) onResize,
     required void Function() onClose,
+    Sidebar? sidebar,
   }) {
     _checkSize(width, height);
     if (!Platform.isMacOS || !ffi.onMainThread()) {
@@ -57,6 +60,7 @@ final class AppKitWindow {
     );
     _close = NativeCallable<Void Function()>.isolateLocal(zone.bindCallbackGuarded(onClose));
     try {
+      if (sidebar != null) _sidebar = AppKit().control(sidebar);
       _window = using(
         (arena) => ffi.openWindow(
           root.handle,
@@ -65,6 +69,7 @@ final class AppKitWindow {
           height,
           _resize.nativeFunction,
           _close.nativeFunction,
+          _sidebar?.handle,
         ),
       );
       if (_window == nullptr) {
@@ -73,12 +78,14 @@ final class AppKitWindow {
         );
       }
     } catch (_) {
+      _sidebar?.dispose();
       _resize.close();
       _close.close();
       rethrow;
     }
   }
 
+  AppleControl<int>? _sidebar;
   Handle _window = nullptr;
   late final NativeCallable<Void Function(Double, Double)> _resize;
   late final NativeCallable<Void Function()> _close;
@@ -104,6 +111,7 @@ final class AppKitWindow {
   void dispose() {
     if (_window == nullptr) return;
     ffi.closeWindow(_window);
+    _sidebar?.dispose();
     _window = nullptr;
     _resize.close();
     _close.close();
@@ -111,7 +119,7 @@ final class AppKitWindow {
 }
 
 /// Adaptive AppKit drawing roles for containers and text labels.
-enum AppKitStyle { panel, separator, accentBackground, heading, secondary, number }
+enum AppKitStyle { panel, separator, accentBackground, heading, secondary, number, glass }
 
 extension AppKitStyling on AppleView {
   void applyAppKitStyle(AppKitStyle style) {

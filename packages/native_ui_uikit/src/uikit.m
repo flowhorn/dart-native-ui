@@ -5,7 +5,25 @@
 
 bool nui_uikit_main_thread(void) { return NSThread.isMainThread; }
 
-void *nui_uikit_container(void) { return (__bridge_retained void *)[UIView new]; }
+@interface NUIMobileContainer : UIView
+@end
+@implementation NUIMobileContainer
+@end
+
+void *nui_uikit_container(void) { return (__bridge_retained void *)[NUIMobileContainer new]; }
+
+void *nui_uikit_glass(double cornerRadius) {
+  UIVisualEffect *effect;
+  if (@available(iOS 26.0, *)) {
+    effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
+  } else {
+    effect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterial];
+  }
+  UIVisualEffectView *view = [[UIVisualEffectView alloc] initWithEffect:effect];
+  view.layer.cornerRadius = cornerRadius;
+  view.clipsToBounds = YES;
+  return (__bridge_retained void *)view;
+}
 
 void *nui_uikit_label(const char *text, double size) {
   UILabel *label = [UILabel new];
@@ -26,7 +44,10 @@ void *nui_uikit_button(const char *title, Action action, void *api) {
   return (__bridge_retained void *)button;
 }
 
-void nui_uikit_add(UIView *parent, UIView *child) { [parent addSubview:child]; }
+void nui_uikit_add(UIView *parent, UIView *child) {
+  if ([parent isKindOfClass:UIVisualEffectView.class]) parent = ((UIVisualEffectView *)parent).contentView;
+  [parent addSubview:child];
+}
 
 void nui_uikit_text(UIView *view, const char *text) {
   if ([view isKindOfClass:UIButton.class])
@@ -36,6 +57,7 @@ void nui_uikit_text(UIView *view, const char *text) {
 }
 
 void nui_uikit_frame(UIView *view, double x, double y, double width, double height) {
+  if ([view isKindOfClass:NUIMobileContainer.class]) view.hidden = width == 0 || height == 0;
   view.frame = CGRectMake(x, y, width, height);
 }
 

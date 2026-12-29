@@ -19,3 +19,11 @@ update the progress bar and percentage through a Dart `onChanged` callback,
 or change the names to compare both SDKs. The [control smoke test](example/controls_smoke.dart)
 checks value updates and measurement. Run `tool/test_tracking.sh` from the
 repository root to verify callbacks during AppKit tracking.
+
+The gallery uses the optional `sidebar:` parameter for an AppKit split view.
+The Navigation page demonstrates push, Back and tab state. The live event
+readout uses `glass()`. Run `dart run packages/native_ui_zero/test/navigation.dart`
+to check page restoration and disposal.
+
+This release launcher requires a fresh run after changes. Upstream Flutter
+Zero hot reload requires a debug runtime.

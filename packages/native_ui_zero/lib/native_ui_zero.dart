@@ -33,6 +33,7 @@ Future<void> runNativeUi({
   String title = 'Native UI',
   double width = 460,
   double height = 280,
+  Sidebar? sidebar,
   required void Function(NativeElement root) build,
   FutureOr<void> Function(ZeroWindow window)? onReady,
 }) async {
@@ -54,6 +55,7 @@ Future<void> runNativeUi({
       session._window = AppKitWindow(
         root: root.view as AppleView,
         title: title,
+        sidebar: sidebar,
         width: width,
         height: height,
         onResize: (w, h) => root.layout(width: w, height: h),

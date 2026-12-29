@@ -7,6 +7,7 @@ typedef void (*Resize)(double, double);
 // Yoga and UIKit both measure from the top left.
 @interface NUIContainer : NSView
 @property(nonatomic) NSInteger role;
+@property(nonatomic, weak) NSView *effectContent;
 @end
 @implementation NUIContainer
 - (BOOL)isFlipped { return YES; }
@@ -34,6 +35,32 @@ void *nui_appkit_container(void) {
   return (__bridge_retained void *)[NUIContainer new];
 }
 
+void *nui_appkit_glass(double cornerRadius) {
+  NUIContainer *wrapper = [NUIContainer new];
+  NUIContainer *content = [NUIContainer new];
+  NSView *effect;
+  if (@available(macOS 26.0, *)) {
+    NSGlassEffectView *glass = [NSGlassEffectView new];
+    glass.cornerRadius = cornerRadius;
+    glass.contentView = content;
+    effect = glass;
+  } else {
+    NSVisualEffectView *blur = [NSVisualEffectView new];
+    blur.blendingMode = NSVisualEffectBlendingModeWithinWindow;
+    blur.material = NSVisualEffectMaterialPopover;
+    blur.wantsLayer = YES;
+    blur.layer.cornerRadius = cornerRadius;
+    blur.layer.masksToBounds = YES;
+    [blur addSubview:content];
+    effect = blur;
+  }
+  content.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  effect.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [wrapper addSubview:effect];
+  wrapper.effectContent = content;
+  return (__bridge_retained void *)wrapper;
+}
+
 void *nui_appkit_label(const char *text, double size) {
   NSTextField *label = [NSTextField labelWithString:@(text)];
   label.font = [NSFont systemFontOfSize:size];
@@ -50,7 +77,10 @@ void *nui_appkit_button(const char *title, Action action, void *api) {
   return (__bridge_retained void *)button;
 }
 
-void nui_appkit_add(NSView *parent, NSView *child) { [parent addSubview:child]; }
+void nui_appkit_add(NUIContainer *parent, NSView *child) {
+  NSView *content = [parent isKindOfClass:NUIContainer.class] ? parent.effectContent : nil;
+  [(content ?: parent) addSubview:child];
+}
 
 void nui_appkit_text(NSView *view, const char *text) {
   if ([view isKindOfClass:NSButton.class])
@@ -60,6 +90,7 @@ void nui_appkit_text(NSView *view, const char *text) {
 }
 
 void nui_appkit_frame(NSView *view, double x, double y, double width, double height) {
+  if ([view isKindOfClass:NUIContainer.class]) view.hidden = width == 0 || height == 0;
   view.frame = NSMakeRect(x, y, width, height);
 }
 
@@ -77,18 +108,49 @@ void nui_appkit_release(void *handle) {
   [view removeFromSuperview];
 }
 
-@interface NUIWindow : NSWindow <NSWindowDelegate>
+@interface NUIDetail : NSView
+@end
+
+@interface NUIWindow : NSWindow <NSWindowDelegate, NSToolbarDelegate>
+@property(nonatomic, weak) NUIDetail *detail;
+- (void)reportSize;
 @property(nonatomic) NUIOwner owner;
 @property(nonatomic) BOOL closing;
 @property(nonatomic) Resize resized;
 @property(nonatomic) Action closed;
 @end
+@implementation NUIDetail
+- (void)layout {
+  [super layout];
+  // The split divider moves independently of the window frame.
+  [(NUIWindow *)self.window reportSize];
+}
+@end
+
 @implementation NUIWindow
+- (NSArray *)toolbarDefaultItemIdentifiers:(NSToolbar *)toolbar {
+  return @[@"NativeUIToggleSidebar", NSToolbarSidebarTrackingSeparatorItemIdentifier,
+           NSToolbarFlexibleSpaceItemIdentifier];
+}
+- (NSToolbarItem *)toolbar:(NSToolbar *)toolbar itemForItemIdentifier:(NSString *)identifier
+  willBeInsertedIntoToolbar:(BOOL)inserted {
+  if (![identifier isEqual:@"NativeUIToggleSidebar"]) return nil;
+  NSToolbarItem *item = [[NSToolbarItem alloc] initWithItemIdentifier:identifier];
+  item.label = @"Toggle Sidebar";
+  item.image = [NSImage imageWithSystemSymbolName:@"sidebar.left" accessibilityDescription:item.label];
+  item.target = self.contentViewController;
+  item.action = @selector(toggleSidebar:);
+  return item;
+}
+- (NSArray *)toolbarAllowedItemIdentifiers:(NSToolbar *)toolbar {
+  return [self toolbarDefaultItemIdentifiers:toolbar];
+}
 - (void)windowDidResize:(NSNotification *)notification {
   [self reportSize];
 }
 - (void)reportSize {
-  NSSize size = self.contentView.bounds.size;
+  NSSize size = _detail ? _detail.safeAreaRect.size : self.contentView.bounds.size;
+  if (size.width <= 0 || size.height <= 0) return;
   Resize resized = _resized;
   if (resized) nuiInvoke(_owner, ^{ resized(size.width, size.height); });
 }
@@ -100,18 +162,47 @@ void nui_appkit_release(void *handle) {
 @end
 
 void *nui_appkit_window(NSView *root, const char *title, double width, double height,
-                        Resize resized, Action closed, void *api) {
+                        Resize resized, Action closed, void *api, NSView *sidebar) {
   NUIOwner owner = nuiOwner(api);
   if (!owner.isolate) return NULL;
   NUIWindow *window = [[NUIWindow alloc]
       initWithContentRect:NSMakeRect(0, 0, width, height)
                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
-                          NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable
+                          NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskResizable |
+                          (sidebar ? NSWindowStyleMaskFullSizeContentView : 0)
                   backing:NSBackingStoreBuffered
                     defer:NO];
   window.releasedWhenClosed = NO;
   window.title = @(title);
-  window.contentView = root;
+  if (sidebar) {
+    NSSplitViewController *split = [NSSplitViewController new];
+    split.splitView.vertical = YES;
+    NSViewController *source = [NSViewController new];
+    sidebar.frame = NSMakeRect(0, 0, 184, height);
+    source.view = sidebar;
+    NSSplitViewItem *side = [NSSplitViewItem sidebarWithViewController:source];
+    side.minimumThickness = 160;
+    side.maximumThickness = 220;
+    side.canCollapse = YES;
+    side.allowsFullHeightLayout = YES;
+    [split addSplitViewItem:side];
+
+    NSViewController *content = [NSViewController new];
+    NUIDetail *detail = [[NUIDetail alloc] initWithFrame:NSMakeRect(0, 0, width - 184, height)];
+    [detail addSubview:root];
+    window.detail = detail;
+    content.view = detail;
+    [split addSplitViewItem:[NSSplitViewItem splitViewItemWithViewController:content]];
+    split.view.frame = window.contentView.bounds;
+    window.contentViewController = split;
+    NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier:@"NativeUI"];
+    toolbar.delegate = window;
+    toolbar.displayMode = NSToolbarDisplayModeIconOnly;
+    window.toolbarStyle = NSWindowToolbarStyleUnified;
+    window.toolbar = toolbar;
+  } else {
+    window.contentView = root;
+  }
   window.owner = owner;
   window.resized = resized;
   window.closed = closed;
@@ -133,6 +224,7 @@ void nui_appkit_close(void *handle) {
   window.resized = NULL;
   window.closed = NULL;
   if (window.visible && !window.closing) [window close];
+  window.contentViewController = nil;
   window.contentView = nil;
 }
 
@@ -144,6 +236,8 @@ void nui_appkit_style(NSView *view, NSInteger role) {
   if ([view isKindOfClass:NUIContainer.class]) {
     ((NUIContainer *)view).role = role + 1;
     view.needsDisplay = YES;
+  } else if ([view isKindOfClass:NSButton.class] && role == 6) {
+    if (@available(macOS 26.0, *)) ((NSButton *)view).bezelStyle = NSBezelStyleGlass;
   } else if ([view isKindOfClass:NSTextField.class]) {
     NSTextField *label = (NSTextField *)view;
     CGFloat size = label.font.pointSize;

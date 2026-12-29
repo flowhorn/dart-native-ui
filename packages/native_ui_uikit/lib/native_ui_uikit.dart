@@ -18,6 +18,7 @@ final class UIKit extends ApplePlatform {
     : super(
         onMainThread: ffi.onMainThread,
         createContainer: ffi.createContainer,
+        createGlass: ffi.createGlass,
         createLabel: ffi.createLabel,
         createButton: ffi.createButton,
         createControl: ffi.createControl,
