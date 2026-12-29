@@ -16,8 +16,11 @@ external Handle createContainer();
 @Native<Handle Function(Pointer<Utf8>, Double)>(symbol: 'nui_uikit_label')
 external Handle createLabel(Pointer<Utf8> text, double fontSize);
 
-@Native<Handle Function(Pointer<Utf8>, Action)>(symbol: 'nui_uikit_button')
-external Handle createButton(Pointer<Utf8> title, Action action);
+Handle createButton(Pointer<Utf8> title, Action action) =>
+    _createButton(title, action, NativeApi.initializeApiDLData);
+
+@Native<Handle Function(Pointer<Utf8>, Action, Handle)>(symbol: 'nui_uikit_button')
+external Handle _createButton(Pointer<Utf8> title, Action action, Handle api);
 
 @Native<Void Function(Handle, Handle)>(symbol: 'nui_uikit_add')
 external void addSubview(Handle parent, Handle child);
@@ -37,8 +40,11 @@ external void press(Handle view);
 @Native<Void Function(Handle)>(symbol: 'nui_uikit_release')
 external void release(Handle view);
 
-@Native<Handle Function(Pointer<Utf8>, Action)>(symbol: 'nui_uikit_control')
-external Handle createControl(Pointer<Utf8> config, Action action);
+Handle createControl(Pointer<Utf8> config, Action action) =>
+    _createControl(config, action, NativeApi.initializeApiDLData);
+
+@Native<Handle Function(Pointer<Utf8>, Action, Handle)>(symbol: 'nui_uikit_control')
+external Handle _createControl(Pointer<Utf8> config, Action action, Handle api);
 
 /// The caller frees the returned UTF-8 JSON with malloc.free.
 @Native<Pointer<Utf8> Function(Handle)>(symbol: 'nui_uikit_read')
@@ -49,8 +55,3 @@ external void writeValue(Handle view, Pointer<Utf8> value);
 
 @Native<Handle Function(Handle)>(symbol: 'nui_uikit_retain_view')
 external Handle retainView(Handle view);
-
-/// Install a synchronous callback for the creating isolate's main thread.
-/// The original listener remains the fallback when the isolate cannot be entered.
-@Native<Void Function(Handle, Handle, Action)>(symbol: 'nui_uikit_bind')
-external void bindAction(Handle view, Handle api, Action direct);

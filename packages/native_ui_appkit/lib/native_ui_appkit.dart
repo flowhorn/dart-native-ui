@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -27,7 +28,6 @@ final class AppKit extends ApplePlatform {
         readValue: ffi.readValue,
         writeValue: ffi.writeValue,
         retainView: ffi.retainView,
-        bindAction: ffi.bindAction,
         attach: ffi.addSubview,
         setText: ffi.setText,
         setFrame: ffi.setFrame,
@@ -51,12 +51,11 @@ final class AppKitWindow {
     if (!Platform.isMacOS || !ffi.onMainThread()) {
       throw StateError('AppKitWindow requires the macOS main thread');
     }
-    _resize = NativeCallable<Void Function(Double, Double)>.listener((double w, double h) {
-      if (_window != nullptr) onResize(w, h);
-    });
-    _close = NativeCallable<Void Function()>.listener(() {
-      if (_window != nullptr) onClose();
-    });
+    final zone = Zone.current;
+    _resize = NativeCallable<Void Function(Double, Double)>.isolateLocal(
+      (double w, double h) => zone.runGuarded(() => onResize(w, h)),
+    );
+    _close = NativeCallable<Void Function()>.isolateLocal(zone.bindCallbackGuarded(onClose));
     try {
       _window = using(
         (arena) => ffi.openWindow(
@@ -68,7 +67,11 @@ final class AppKitWindow {
           _close.nativeFunction,
         ),
       );
-      if (_window == nullptr) throw StateError('Could not open window');
+      if (_window == nullptr) {
+        throw StateError(
+          'Could not open window. Callbacks require a Dart isolate owned by the main thread',
+        );
+      }
     } catch (_) {
       _resize.close();
       _close.close();

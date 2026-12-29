@@ -1,13 +1,36 @@
 // Exercise the UIKit bridge on a Mac using the iOS support frameworks.
 #import "../src/uikit.m"
 
+// Catalyst runs without a Dart engine. Model the VM's thread ownership
+// contract here. The Zero tracking test uses the real Dart VM.
+#include "internal/dart_api_dl_impl.h"
+#include "dart_version.h"
+static int token, enters, exits;
+static Dart_Isolate owner = (Dart_Isolate)&token;
+static Dart_Isolate current;
+static bool owns = true;
+static Dart_Isolate isolate(void) { return current; }
+static Dart_Port port(void) { return 1; }
+static bool ownsPort(Dart_Port p) { return owns && p == 1; }
+static void enter(Dart_Isolate value) { assert(!current && value == owner); current = value; enters++; }
+static void leave(void) { assert(current == owner); current = NULL; exits++; }
+static const DartApiEntry entries[] = {
+  {"Dart_CurrentIsolate", (Action)isolate},
+  {"Dart_GetMainPortId", (Action)port},
+  {"Dart_GetCurrentThreadOwnsIsolate", (Action)ownsPort},
+  {"Dart_EnterIsolate", (Action)enter},
+  {"Dart_ExitIsolate", leave},
+  {NULL, NULL},
+};
+static DartApi api = {DART_API_DL_MAJOR_VERSION, DART_API_DL_MINOR_VERSION, entries};
+
 static int count = 0;
-static void notify(void) { count++; }
+static void notify(void) { assert(current == owner); count++; }
 
 static UIView *create(NSString *kind, NSString *value) {
   NSString *json = [NSString stringWithFormat:
     @"{\"kind\":\"%@\",\"min\":0,\"max\":10,\"step\":1,\"items\":[\"A\",\"B\"]}", kind];
-  void *handle = nui_uikit_control(json.UTF8String, notify);
+  void *handle = nui_uikit_control(json.UTF8String, notify, &api);
   assert(handle);
   UIView *view = (__bridge UIView *)handle;
   nui_uikit_write(view, value.UTF8String);
@@ -24,6 +47,10 @@ static UIView *create(NSString *kind, NSString *value) {
 int main(void) {
   @autoreleasepool {
     setbuf(stdout, NULL);
+    current = owner;
+    owns = false;
+    assert(!nui_uikit_button("Unsupported", notify, &api));
+    owns = true;
     NSArray *views = @[
       create(@"text", @"\"Hello\""), create(@"search", @"\"Moon\""),
       create(@"secure", @"\"abc\""), create(@"toggle", @"true"),
@@ -41,23 +68,23 @@ int main(void) {
     NSArray *selectors = [slider actionsForTarget:target forControlEvent:UIControlEventValueChanged];
     assert([selectors containsObject:@"changed:"]);
     [target changed:slider];
-    // No isolate is installed in this standalone test. The fallback queues
-    // at most one notification until the consumer has read the current value.
+    assert(count == 1 && enters == 0);
+    current = NULL;
     slider.value = 9;
     [target changed:slider];
-    assert(count == 1 && bar.progress == 0);
+    assert(count == 2 && bar.progress == 0 && enters == 1 && exits == 1 && !current);
     char *value = nui_uikit_read(slider);
     assert([decode(value) doubleValue] == 9);
     free(value);
-    [target changed:slider];
-    assert(count == 2);
-    void *button = nui_uikit_button("Test", notify);
+    current = owner;
+    void *button = nui_uikit_button("Test", notify, &api);
     NUIMobileAction *buttonTarget = targetFor((__bridge UIButton *)button);
-    [buttonTarget pressed:nil];
-    [buttonTarget pressed:nil];
+    [buttonTarget changed:nil];
+    assert(count == 3);
+    [buttonTarget changed:nil];
     assert(count == 4);
     nui_uikit_release(button);
-    [buttonTarget pressed:nil];
+    [buttonTarget changed:nil];
     assert(count == 4);
     nui_uikit_release((__bridge void *)slider);
     [target changed:slider];

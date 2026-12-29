@@ -14,12 +14,14 @@ void *nui_uikit_label(const char *text, double size) {
   return (__bridge_retained void *)label;
 }
 
-void *nui_uikit_button(const char *title, Action action) {
+void *nui_uikit_button(const char *title, Action action, void *api) {
   NUIMobileAction *target = [NUIMobileAction new];
+  target.owner = nuiOwner(api);
+  if (!target.owner.isolate) return NULL;
   target.callback = action;
   UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
   [button setTitle:@(title) forState:UIControlStateNormal];
-  [button addTarget:target action:@selector(pressed:) forControlEvents:UIControlEventTouchUpInside];
+  [button addTarget:target action:@selector(changed:) forControlEvents:UIControlEventTouchUpInside];
   objc_setAssociatedObject(button, &targetKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return (__bridge_retained void *)button;
 }

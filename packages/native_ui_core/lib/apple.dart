@@ -12,6 +12,8 @@ import 'native_ui_core.dart';
 typedef Handle = Pointer<Void>;
 typedef Action = Pointer<NativeFunction<Void Function()>>;
 
+typedef _Action = NativeCallable<Void Function()>;
+
 enum _Kind { container, label, button, control, external }
 
 /// Each backend supplies its own symbols from an OS-specific native asset.
@@ -25,7 +27,6 @@ abstract base class ApplePlatform implements ControlPlatform {
     required this._readValue,
     required this._writeValue,
     required this._retainView,
-    required this._bindAction,
     required this._attach,
     required this._setText,
     required this._setFrame,
@@ -42,7 +43,6 @@ abstract base class ApplePlatform implements ControlPlatform {
   final Pointer<Utf8> Function(Handle) _readValue;
   final void Function(Handle, Pointer<Utf8>) _writeValue;
   final Handle Function(Handle) _retainView;
-  final void Function(Handle, Handle, Action) _bindAction;
 
   final Handle Function() _createContainer;
   final Handle Function(Pointer<Utf8>, double) _createLabel;
@@ -58,8 +58,6 @@ abstract base class ApplePlatform implements ControlPlatform {
   /// continues to own the original reference and any delegate or target.
   AppleView wrap(Pointer pointer) => AppleView._(this, .external, _retainView(pointer.cast()));
 
-  // The listener is also the standalone raw API's callback. Bind a direct
-  // trampoline only after the view is initialized and ready to receive input.
   V _interactive<V extends AppleView>(
     void Function(V)? onEvent,
     V Function(_Action? action) create,
@@ -67,24 +65,17 @@ abstract base class ApplePlatform implements ControlPlatform {
     late final V view;
     final action = onEvent == null
         ? null
-        : _Action(() {
-            if (!view.isDisposed) onEvent(view);
-          });
+        : _Action.isolateLocal(
+            Zone.current.bindCallbackGuarded(() {
+              if (!view.isDisposed) onEvent(view);
+            }),
+          );
     try {
-      view = create(action);
+      return view = create(action);
     } catch (_) {
       action?.close();
       rethrow;
     }
-    if (action != null) {
-      try {
-        _bindAction(view.handle, NativeApi.initializeApiDLData, action.direct.nativeFunction);
-      } catch (_) {
-        view.dispose();
-        rethrow;
-      }
-    }
-    return view;
   }
 
   @override
@@ -96,7 +87,7 @@ abstract base class ApplePlatform implements ControlPlatform {
       (action) => using((arena) {
         final handle = _createControl(
           config.toNativeUtf8(allocator: arena),
-          action?.queued.nativeFunction ?? nullptr,
+          action?.nativeFunction ?? nullptr,
         );
         return AppleControl._(this, handle, action, spec);
       }),
@@ -129,34 +120,21 @@ abstract base class ApplePlatform implements ControlPlatform {
       (arena) => AppleView._(
         this,
         .button,
-        _createButton(title.toNativeUtf8(allocator: arena), action!.queued.nativeFunction),
+        _createButton(title.toNativeUtf8(allocator: arena), action!.nativeFunction),
         action,
       ),
     ),
   );
 }
 
-/// Both trampolines use the registration zone. Exceptions are reported to
-/// Dart there, never unwound through a native target/action handler.
-final class _Action {
-  _Action(void Function() callback) {
-    final guarded = Zone.current.bindCallbackGuarded(callback);
-    direct = NativeCallable<Void Function()>.isolateLocal(guarded);
-    queued = NativeCallable<Void Function()>.listener(guarded);
-  }
-
-  late final NativeCallable<Void Function()> direct;
-  late final NativeCallable<Void Function()> queued;
-
-  void close() {
-    direct.close();
-    queued.close();
-  }
-}
-
 final class AppleView implements NativeView {
   AppleView._(this._platform, this._kind, this._handle, [this._action]) {
-    if (_handle == nullptr) throw StateError('Could not create native ${_kind.name}');
+    if (_handle == nullptr) {
+      final hint = _action == null
+          ? ''
+          : '. Callbacks require a Dart isolate owned by the main thread';
+      throw StateError('Could not create native ${_kind.name}$hint');
+    }
   }
 
   final ApplePlatform _platform;

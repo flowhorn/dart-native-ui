@@ -40,10 +40,12 @@ void *nui_appkit_label(const char *text, double size) {
   return (__bridge_retained void *)label;
 }
 
-void *nui_appkit_button(const char *title, Action action) {
+void *nui_appkit_button(const char *title, Action action, void *api) {
   NUIAction *target = [NUIAction new];
+  target.owner = nuiOwner(api);
+  if (!target.owner.isolate) return NULL;
   target.callback = action;
-  NSButton *button = [NSButton buttonWithTitle:@(title) target:target action:@selector(pressed:)];
+  NSButton *button = [NSButton buttonWithTitle:@(title) target:target action:@selector(changed:)];
   objc_setAssociatedObject(button, &targetKey, target, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   return (__bridge_retained void *)button;
 }
@@ -76,21 +78,31 @@ void nui_appkit_release(void *handle) {
 }
 
 @interface NUIWindow : NSWindow <NSWindowDelegate>
+@property(nonatomic) NUIOwner owner;
+@property(nonatomic) BOOL closing;
 @property(nonatomic) Resize resized;
 @property(nonatomic) Action closed;
 @end
 @implementation NUIWindow
 - (void)windowDidResize:(NSNotification *)notification {
+  [self reportSize];
+}
+- (void)reportSize {
   NSSize size = self.contentView.bounds.size;
-  if (_resized) _resized(size.width, size.height);
+  Resize resized = _resized;
+  if (resized) nuiInvoke(_owner, ^{ resized(size.width, size.height); });
 }
 - (void)windowWillClose:(NSNotification *)notification {
-  if (_closed) _closed();
+  _closing = YES;
+  Action closed = _closed;
+  if (closed) nuiInvoke(_owner, ^{ closed(); });
 }
 @end
 
 void *nui_appkit_window(NSView *root, const char *title, double width, double height,
-                        Resize resized, Action closed) {
+                        Resize resized, Action closed, void *api) {
+  NUIOwner owner = nuiOwner(api);
+  if (!owner.isolate) return NULL;
   NUIWindow *window = [[NUIWindow alloc]
       initWithContentRect:NSMakeRect(0, 0, width, height)
                 styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable |
@@ -100,13 +112,14 @@ void *nui_appkit_window(NSView *root, const char *title, double width, double he
   window.releasedWhenClosed = NO;
   window.title = @(title);
   window.contentView = root;
+  window.owner = owner;
   window.resized = resized;
   window.closed = closed;
   window.delegate = window;
   [window center];
   [window makeKeyAndOrderFront:nil];
   [NSApp activateIgnoringOtherApps:YES];
-  resized(root.bounds.size.width, root.bounds.size.height);
+  [window reportSize];
   return (__bridge_retained void *)window;
 }
 
@@ -119,7 +132,7 @@ void nui_appkit_close(void *handle) {
   window.delegate = nil;
   window.resized = NULL;
   window.closed = NULL;
-  if (window.visible) [window close];
+  if (window.visible && !window.closing) [window close];
   window.contentView = nil;
 }
 

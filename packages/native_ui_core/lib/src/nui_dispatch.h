@@ -8,12 +8,12 @@ typedef void (*Action)(void);
 typedef struct {
   Dart_Isolate isolate;
   Dart_Port port;
-  Action invoke;
-} NUIDispatch;
+} NUIOwner;
 
-// Capture the creating isolate inside a normal Dart FFI call. Each bridge links
-// the Dart SDK's DL shim. Older engines can still use the listener callback.
-static NUIDispatch nuiDispatch(void *api, Action invoke) {
+// Capture the owner during registration, while Dart is on the stack. A
+// main-thread isolate must also be enterable between engine tasks.
+static NUIOwner nuiOwner(void *api) {
+  if (!api || !NSThread.isMainThread) return (NUIOwner){0};
   static dispatch_once_t once;
   static bool available;
   dispatch_once(&once, ^{
@@ -21,26 +21,33 @@ static NUIDispatch nuiDispatch(void *api, Action invoke) {
         Dart_GetMainPortId_DL && Dart_GetCurrentThreadOwnsIsolate_DL &&
         Dart_EnterIsolate_DL && Dart_ExitIsolate_DL;
   });
-  if (!available) return (NUIDispatch){0};
-  return (NUIDispatch){Dart_CurrentIsolate_DL(), Dart_GetMainPortId_DL(), invoke};
+  if (!available) return (NUIOwner){0};
+  Dart_Isolate isolate = Dart_CurrentIsolate_DL();
+  if (!isolate) return (NUIOwner){0};
+  Dart_Port port = Dart_GetMainPortId_DL();
+  if (!Dart_GetCurrentThreadOwnsIsolate_DL(port)) return (NUIOwner){0};
+  return (NUIOwner){isolate, port};
 }
 
-// A main-thread engine may leave its isolate between tasks. While the OS
-// tracks a control, the next engine task may not run until tracking ends.
-// Re-enter only when the VM confirms ownership. Never wait for another thread.
-static bool nuiInvoke(NUIDispatch action) {
-  if (!action.invoke || !action.isolate || !NSThread.isMainThread) return false;
-  Dart_Isolate current = Dart_CurrentIsolate_DL();
-  if (current == action.isolate) {
-    action.invoke();
-    return true;
+// Nested actions can already be in Dart. Only exit an isolate we entered.
+static void nuiInvoke(NUIOwner owner, void (^callback)(void)) {
+  if (!NSThread.isMainThread || !owner.isolate) {
+    NSLog(@"native_ui: synchronous callback requires the main thread and its Dart isolate");
+    return;
   }
-  if (current || !Dart_GetCurrentThreadOwnsIsolate_DL(action.port)) return false;
-  Dart_EnterIsolate_DL(action.isolate);
+  Dart_Isolate current = Dart_CurrentIsolate_DL();
+  if (current == owner.isolate) {
+    callback();
+    return;
+  }
+  if (current || !Dart_GetCurrentThreadOwnsIsolate_DL(owner.port)) {
+    NSLog(@"native_ui: cannot enter the registered Dart isolate on this thread");
+    return;
+  }
+  Dart_EnterIsolate_DL(owner.isolate);
   @try {
-    action.invoke();
+    callback();
   } @finally {
     Dart_ExitIsolate_DL();
   }
-  return true;
 }

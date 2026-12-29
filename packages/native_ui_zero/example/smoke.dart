@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:native_ui_zero/native_ui_zero.dart';
 
 Future<void> main() {
-  final pressed = Completer<void>();
+  var pressed = false;
   late NativeElement label;
   late NativeElement button;
   return runNativeUi(
@@ -18,23 +18,19 @@ Future<void> main() {
         'Change',
         onPressed: () {
           label.text = 'Native button pressed';
-          pressed.complete();
+          pressed = true;
         },
       );
     },
-    onReady: (window) async {
+    onReady: (window) {
       final initial = label.frame;
       button.view.activate();
-      if (!pressed.isCompleted) throw StateError('Button callback was deferred');
-      await pressed.future.timeout(const Duration(seconds: 5));
+      if (!pressed) throw StateError('Button callback was deferred');
       if (initial.width <= 0 || label.frame.width <= initial.width) {
         throw StateError('Label was not remeasured');
       }
       final x = label.frame.left;
       window.resize(560, 300);
-      for (var i = 0; i < 100 && label.frame.left == x; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
       if ((label.frame.left - x - 100).abs() > 1) {
         throw StateError('Window resize failed to center the label');
       }

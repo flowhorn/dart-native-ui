@@ -24,22 +24,14 @@ static void finishProgressAnimations(CALayer *layer) {
 // Dart trampoline before releasing the view, even if a host retains it.
 @interface NUIAction : NSObject
 @property(nonatomic) Action callback;
-@property(nonatomic) NUIDispatch delivery;
-@property(nonatomic) BOOL pending;
+@property(nonatomic) NUIOwner owner;
 @property(nonatomic, copy) NSString *symbol;
 @property(nonatomic) BOOL running;
 @end
 @implementation NUIAction
-- (void)pressed:(id)sender {
-  if (_callback && !nuiInvoke(_delivery)) _callback();
-}
 - (void)changed:(id)sender {
-  if (!_callback || nuiInvoke(_delivery)) return;
-  // Only the asynchronous fallback needs to coalesce continuous edits.
-  if (!_pending) {
-    _pending = YES;
-    _callback();
-  }
+  Action callback = _callback;
+  if (callback) nuiInvoke(_owner, ^{ callback(); });
 }
 @end
 
@@ -48,15 +40,10 @@ static NUIAction *targetFor(NSView *view) {
   return objc_getAssociatedObject(view, &targetKey);
 }
 
-void nui_appkit_bind(NSView *view, void *api, Action direct) {
-  targetFor(view).delivery = nuiDispatch(api, direct);
-}
-
 static void nuiDisconnect(NSView *view) {
   NUIAction *target = targetFor(view);
   if (!target) return;
   target.callback = NULL;
-  target.delivery = (NUIDispatch){0};
   [NSNotificationCenter.defaultCenter removeObserver:target];
   objc_setAssociatedObject(view, &targetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
@@ -71,12 +58,16 @@ static id decode(const char *json) {
   return [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil];
 }
 
-void *nui_appkit_control(const char *json, Action callback) {
+void *nui_appkit_control(const char *json, Action callback, void *api) {
   NSDictionary *config = decode(json);
   NSString *kind = config[@"kind"];
   NSView *view;
   NUIAction *target = [NUIAction new];
-  target.callback = callback;
+  if (callback) {
+    target.owner = nuiOwner(api);
+    if (!target.owner.isolate) return NULL;
+    target.callback = callback;
+  }
   if ([kind isEqual:@"toggle"]) {
     view = [NSSwitch new];
   } else if ([kind isEqual:@"slider"]) {
@@ -182,7 +173,6 @@ void nui_appkit_write(NSView *view, const char *json) {
 }
 
 char *nui_appkit_read(NSView *view) {
-  targetFor(view).pending = NO;
   id value;
   if (IS(NSTextField)) value = AS(NSTextField).stringValue;
   else if (IS(NSSwitch)) value = @(AS(NSSwitch).state == NSControlStateValueOn);

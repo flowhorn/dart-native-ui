@@ -99,12 +99,12 @@ root.control(Slider(
 ));
 ```
 
-In Flutter Zero, `onChanged` and `onPressed` run directly during native event
-handling, including while you drag a slider. Keep that work short so the UI
-can redraw. Both Apple backends use direct delivery when the main thread
-can safely enter the creating Dart isolate. Otherwise they queue callbacks
-on that isolate, combining pending edits into the latest value and delivering
-each button press separately.
+AppKit and UIKit deliver `onChanged` and `onPressed` synchronously, including
+during a drag. AppKit also delivers window resize and close events synchronously.
+Use a Dart engine whose main thread owns the UI isolate, such as Flutter Zero.
+Registration fails if the VM cannot confirm ownership. Keep callbacks short
+and allow for nested events. A button can run its handler before `activate()`
+returns. Errors go to the Dart zone that registered the handler.
 
 On macOS, the managed `ProgressBar` displays the latest value without
 AppKit’s default fill animation. The activity spinner keeps its animation.
@@ -197,7 +197,7 @@ dart run packages/native_ui_zero/example/smoke.dart
 ```
 
 The UIKit test uses Mac Catalyst to check measurements, value updates,
-queued callback behavior and disposal without a UIApplication event loop.
+synchronous callbacks and disposal with simulated VM ownership and no UIApplication event loop.
 The last three commands need a graphical Apple Silicon Mac. The tracking
 test sends 101 AppKit slider actions in event tracking mode. After each
 action it checks that Dart has already updated a label and a progress bar.

@@ -2,23 +2,15 @@
 
 @interface NUIMobileAction : NSObject <UISearchBarDelegate>
 @property(nonatomic) Action callback;
-@property(nonatomic) NUIDispatch delivery;
-@property(nonatomic) BOOL pending;
+@property(nonatomic) NUIOwner owner;
 @property(nonatomic, copy) NSString *symbol;
 @property(nonatomic, copy) NSArray<NSString *> *items;
 @property(nonatomic) NSInteger selection;
 @end
 @implementation NUIMobileAction
-- (void)pressed:(id)sender {
-  if (_callback && !nuiInvoke(_delivery)) _callback();
-}
 - (void)changed:(id)sender {
-  if (!_callback || nuiInvoke(_delivery)) return;
-  // Only the asynchronous fallback needs to coalesce continuous edits.
-  if (!_pending) {
-    _pending = YES;
-    _callback();
-  }
+  Action callback = _callback;
+  if (callback) nuiInvoke(_owner, ^{ callback(); });
 }
 - (void)searchBar:(UISearchBar *)bar textDidChange:(NSString *)text {
   [self changed:bar];
@@ -30,15 +22,10 @@ static NUIMobileAction *targetFor(UIView *view) {
   return objc_getAssociatedObject(view, &targetKey);
 }
 
-void nui_uikit_bind(UIView *view, void *api, Action direct) {
-  targetFor(view).delivery = nuiDispatch(api, direct);
-}
-
 static void nuiDisconnect(UIView *view) {
   NUIMobileAction *target = targetFor(view);
   if (!target) return;
   target.callback = NULL;
-  target.delivery = (NUIDispatch){0};
   if ([view isKindOfClass:UIControl.class]) {
     [(UIControl *)view removeTarget:target action:NULL forControlEvents:UIControlEventAllEvents];
   }
@@ -77,11 +64,15 @@ static void selectItem(UIButton *button, NSInteger index) {
   }
 }
 
-void *nui_uikit_control(const char *json, Action callback) {
+void *nui_uikit_control(const char *json, Action callback, void *api) {
   NSDictionary *config = decode(json);
   NSString *kind = config[@"kind"];
   NUIMobileAction *target = [NUIMobileAction new];
-  target.callback = callback;
+  if (callback) {
+    target.owner = nuiOwner(api);
+    if (!target.owner.isolate) return NULL;
+    target.callback = callback;
+  }
   UIView *view;
   UIControlEvents events = UIControlEventValueChanged;
   if ([kind isEqual:@"toggle"]) {
@@ -182,7 +173,6 @@ void nui_uikit_write(UIView *view, const char *json) {
 }
 
 char *nui_uikit_read(UIView *view) {
-  targetFor(view).pending = NO;
   id value;
   if (IS(UITextField)) value = AS(UITextField).text ?: @"";
   else if (IS(UISearchBar)) value = AS(UISearchBar).text ?: @"";
