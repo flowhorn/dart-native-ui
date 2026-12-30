@@ -58,9 +58,10 @@ header. The gallery keeps your current page, navigation stack and edits as
 you compare controls. The **Names** selector changes the API labels independently.
 
 The [Flutter host](packages/native_ui_flutter) accepts a shared Dart
-builder and an application-supplied renderer. The [example](packages/native_ui_flutter/example/lib/renderer.dart)
-uses the `material_ui` and `cupertino_ui` packages. You can supply another widget library without
-changing the builder. Flutter package resolution is separate from the Dart workspace.
+builder. Pick [Material](packages/native_ui_flutter_material) or
+[Cupertino](packages/native_ui_flutter_cupertino) independently, or supply your own renderer.
+The [gallery](packages/native_ui_flutter/example/lib/renderer.dart) uses both and
+adds its own panel and label styling. Flutter packages resolve separately from the Dart workspace.
 
 ## Try it on macOS
 
@@ -110,6 +111,8 @@ tools for compilation. It leaves the installed SDK unchanged.
 | [native_ui_appkit](packages/native_ui_appkit) | macOS views, buttons, labels, windows and raw AppKit bindings |
 | [native_ui_uikit](packages/native_ui_uikit) | iOS views, buttons, labels and raw UIKit bindings in an existing host |
 | [native_ui_flutter](packages/native_ui_flutter) | Flutter widget host with a pluggable renderer |
+| [native_ui_flutter_material](packages/native_ui_flutter_material) | MaterialRenderer using material_ui |
+| [native_ui_flutter_cupertino](packages/native_ui_flutter_cupertino) | CupertinoRenderer using cupertino_ui |
 | [native_ui_web](packages/native_ui_web) | Standalone DOM controls, including typed inputs, lists and buttons |
 | [native_ui_core](packages/native_ui_core) | The `NativePlatform` and `NativeView` contracts and shared Apple view ownership |
 | [native_ui](packages/native_ui) | Runtime backend selection, a retained tree and Yoga layout |

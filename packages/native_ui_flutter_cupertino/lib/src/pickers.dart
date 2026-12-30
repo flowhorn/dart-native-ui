@@ -1,4 +1,4 @@
-part of 'renderer.dart';
+part of '../native_ui_flutter_cupertino.dart';
 
 typedef _Node = ui.FlutterControl<Object?>;
 
@@ -10,14 +10,14 @@ Future<void> _pickerSheet<T extends Object>(
   Widget Function(T value, ValueChanged<T> update) picker,
 ) async {
   var draft = initial;
-  final picked = await ios.showCupertinoModalPopup<T>(
+  final picked = await showCupertinoModalPopup<T>(
     context: context,
     builder: (context) => Center(
       heightFactor: 1,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
         child: ColoredBox(
-          color: ios.CupertinoColors.systemBackground.resolveFrom(context),
+          color: CupertinoColors.systemBackground.resolveFrom(context),
           child: SafeArea(
             top: false,
             child: Column(
@@ -26,11 +26,11 @@ Future<void> _pickerSheet<T extends Object>(
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    ios.CupertinoButton(
+                    CupertinoButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('Cancel'),
                     ),
-                    ios.CupertinoButton(
+                    CupertinoButton(
                       onPressed: () => Navigator.pop(context, draft),
                       child: const Text('Done'),
                     ),
@@ -53,26 +53,27 @@ Future<void> _pickerSheet<T extends Object>(
   if (picked != null && !node.isDisposed) node.edit(picked);
 }
 
-Future<void> _cupertinoDate(BuildContext context, _Node node) {
+Future<void> _pick(BuildContext context, _Node node) {
   final old = node.value as DateTime;
   final mode = switch (node.spec) {
-    ui.TimePicker() => ios.CupertinoDatePickerMode.time,
-    ui.DatePicker() => ios.CupertinoDatePickerMode.date,
-    _ => ios.CupertinoDatePickerMode.dateAndTime,
+    ui.TimePicker() => CupertinoDatePickerMode.time,
+    ui.DatePicker() => CupertinoDatePickerMode.date,
+    _ => CupertinoDatePickerMode.dateAndTime,
   };
   return _pickerSheet<DateTime>(
     context,
     node,
     old,
-    (_, update) => ios.CupertinoDatePicker(
+    (_, update) => CupertinoDatePicker(
       mode: mode,
       initialDateTime: old,
       use24hFormat: MediaQuery.alwaysUse24HourFormatOf(context),
       onDateTimeChanged: (picked) => update(
-        _combine(
+        combineDateTime(
           old,
           node.spec is ui.TimePicker ? old : picked,
-          TimeOfDay.fromDateTime(node.spec is ui.DatePicker ? old : picked),
+          (node.spec is ui.DatePicker ? old : picked).hour,
+          (node.spec is ui.DatePicker ? old : picked).minute,
         ),
       ),
     ),
@@ -90,7 +91,7 @@ Future<void> _cupertinoColor(BuildContext context, _Node node) => _pickerSheet<i
       for (final shift in [16, 8, 0])
         SizedBox(
           width: 280,
-          child: ios.CupertinoSlider(
+          child: CupertinoSlider(
             max: 255,
             divisions: 255,
             value: ((rgb >> shift) & 255).toDouble(),
@@ -110,7 +111,7 @@ Future<void> _cupertinoPicker(BuildContext context, _Node node, ui.Picker spec) 
       context,
       node,
       index,
-      (_, update) => ios.CupertinoPicker(
+      (_, update) => CupertinoPicker(
         itemExtent: 36,
         scrollController: controller,
         onSelectedItemChanged: update,
@@ -127,17 +128,17 @@ Future<void> _actionSheet(
   List<String> items,
   ValueChanged<int> choose,
 ) async {
-  final choice = await ios.showCupertinoModalPopup<int>(
+  final choice = await showCupertinoModalPopup<int>(
     context: context,
-    builder: (context) => ios.CupertinoActionSheet(
+    builder: (context) => CupertinoActionSheet(
       actions: [
         for (final (index, item) in items.indexed)
-          ios.CupertinoActionSheetAction(
+          CupertinoActionSheetAction(
             onPressed: () => Navigator.pop(context, index),
             child: Text(item),
           ),
       ],
-      cancelButton: ios.CupertinoActionSheetAction(
+      cancelButton: CupertinoActionSheetAction(
         onPressed: () => Navigator.pop(context),
         child: const Text('Cancel'),
       ),
@@ -149,11 +150,12 @@ Future<void> _actionSheet(
 Widget _cupertinoList(_Node node, List<String> items) => ListView.separated(
   primary: false,
   itemCount: items.length,
-  separatorBuilder: (_, _) => const Divider(height: 1, color: outline),
-  itemBuilder: (context, index) => ios.CupertinoListTile(
-    title: Text(items[index], style: const TextStyle(fontSize: 15, color: ink)),
+  separatorBuilder: (_, _) =>
+      const SizedBox(height: 1, child: ColoredBox(color: CupertinoColors.separator)),
+  itemBuilder: (context, index) => CupertinoListTile(
+    title: Text(items[index], style: const TextStyle(fontSize: 15)),
     trailing: node.value == index
-        ? const Icon(Icons.check, size: 18, color: ios.CupertinoColors.activeBlue)
+        ? const Icon(CupertinoIcons.checkmark, size: 18, color: CupertinoColors.activeBlue)
         : null,
     onTap: () => node.edit(index),
   ),
@@ -178,12 +180,12 @@ class _InlineDateState extends State<_InlineDate> {
   }
 
   @override
-  Widget build(BuildContext context) => ios.CupertinoDatePicker(
+  Widget build(BuildContext context) => CupertinoDatePicker(
     key: ValueKey(initial),
-    mode: ios.CupertinoDatePickerMode.date,
+    mode: CupertinoDatePickerMode.date,
     initialDateTime: initial,
     onDateTimeChanged: (day) {
-      selected = _combine(selected, day, TimeOfDay.fromDateTime(selected));
+      selected = combineDateTime(selected, day, selected.hour, selected.minute);
       widget.node.edit(selected);
     },
   );

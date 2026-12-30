@@ -1,0 +1,20 @@
+name: native_ui_flutter_cupertino
+description: Render shared native_ui trees with Flutter Cupertino widgets.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_flutter_cupertino
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^2.0.0
+  cupertino_ui: ^1.1.8
+  intl: ^0.20.2
+  native_ui_flutter:
+    path: ../native_ui_flutter
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0

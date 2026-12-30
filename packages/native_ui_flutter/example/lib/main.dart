@@ -166,9 +166,7 @@ class _GalleryAppState extends State<GalleryApp> {
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1320, maxHeight: 970),
                     child: ui.NativeUiHost(
-                      renderer: style == ControlStyle.material
-                          ? const GalleryRenderer()
-                          : const GalleryRenderer.cupertino(),
+                      renderer: style.renderer,
                       build: gallery.build,
                       layout: gallery.layout,
                     ),

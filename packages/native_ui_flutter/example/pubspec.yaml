@@ -3,15 +3,19 @@ publish_to: none
 environment:
   sdk: ^3.13.0
 dependencies:
-  cupertino_ui: ^1.1.8
   flutter:
     sdk: flutter
   material_ui: ^1.14.0
   native_ui_flutter:
     path: ..
+  native_ui_flutter_cupertino:
+    path: ../../native_ui_flutter_cupertino
+  native_ui_flutter_material:
+    path: ../../native_ui_flutter_material
   native_ui_zero:
     path: ../../native_ui_zero
 dev_dependencies:
+  cupertino_ui: ^1.1.8
   flutter_test:
     sdk: flutter
   lints: ^6.1.0

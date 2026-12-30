@@ -6,6 +6,21 @@ edits to the builder's callbacks. The package imports Flutter's widgets
 layer. The application or a separate design-system package supplies
 the renderer.
 
+## Choose a renderer
+
+The host has no design-system dependency. Install just the renderer you need
+alongside this package, or use both in a single app.
+
+| Package | Renderer | Example shell |
+| --- | --- | --- |
+| [native_ui_flutter_material](../native_ui_flutter_material) | `const MaterialRenderer()` | `MaterialApp` and `Scaffold` |
+| [native_ui_flutter_cupertino](../native_ui_flutter_cupertino) | `const CupertinoRenderer()` | `CupertinoApp` and `CupertinoPageScaffold` |
+
+Each package includes a standalone app snippet. Both renderers work with
+the same `NativeUiHost`. Pass a different renderer to the existing host with
+a stable builder to remeasure without replacing the tree. The shared editor
+retains its controller and selection when switching field widgets.
+
 ## Embed a builder
 
 ```dart
@@ -33,6 +48,14 @@ named builder. Flutter hot reload and builder replacement rebuild the tree
 and restore edited values with compatible keys. Keep other state outside
 the builder. Widget-local state such as focus can reset during a rebuild.
 
+## Layout
+
+Flutter supplies the host bounds. Yoga resolves the shared tree's flex,
+spacing, wrapping and visibility rules using the renderer's preferred
+control sizes. Flutter positions each child at its computed frame and
+handles the layout inside that widget. Use ordinary Flutter layout around
+the host, for example to give it the remaining space beside a sidebar.
+
 ## Supply a renderer
 
 Extend `FlutterRenderer` in your own package. Each implementation provides
@@ -49,11 +72,11 @@ two methods.
   never call the user callback. Check `node.isDisposed` after awaiting a
   dialog.
 
-See the [example renderer](example/lib/renderer.dart) and its
-[input widgets](example/lib/inputs.dart) for all shared control types.
-The example app uses `material_ui` and `cupertino_ui`. Other
-design systems can provide their own measurements and widgets with the same contract.
-Replacing a renderer on the same host remeasures the current tree.
+For a head start, import [renderer_support.dart](lib/renderer_support.dart)
+and extend `ControlRenderer`. Implement `buildControl` and override
+`measureControl` for custom sizes. Use `ControlEditor` to share editing state
+with the other renderers. The [gallery adapter](example/lib/renderer.dart)
+delegates control rendering and adds its own decorations and label styles.
 If your renderer overrides `createPlatform()` and needs a different
 platform subtype, give the host a new Flutter key.
 
@@ -77,6 +100,6 @@ and text edits survive a switch. The **Names** selector changes API labels
 independently of the control style.
 
 The example imports the shared gallery from `native_ui_zero/gallery.dart`.
-Only the example depends on the gallery and the two design systems.
-The Flutter package resolves separately
+Only the example depends on the gallery and both renderers.
+The Flutter packages resolve separately
 from the Dart workspace so the browser and Apple hosts can use Dart alone.
