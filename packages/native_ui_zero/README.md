@@ -41,7 +41,7 @@ and changes to your own model are not rolled back.
 
 - Pass a **named function or instance method** as `build`. A previously
   captured inline closure can keep its old implementation. See the
-  [counter](example/main.dart) and [gallery](lib/src/gallery/gallery.dart).
+  [counter](example/main.dart) and [gallery](../native_ui_gallery/lib/src/gallery.dart).
 - Give controls a stable key unique in the window, for example
   `root.control(const TextField(), key: 'profile.name')`. On reload the
   same control type keeps edits in memory without firing callbacks.

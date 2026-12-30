@@ -1,2 +1,4 @@
 paths:
   - packages/native_ui/test
+  - packages/native_ui_yoga/test
+  - packages/native_ui_eval/test

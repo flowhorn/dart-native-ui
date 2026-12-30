@@ -4,7 +4,7 @@ import 'package:native_ui_flutter/native_ui_flutter.dart' as ui;
 import 'package:native_ui_flutter_material/native_ui_flutter_material.dart';
 
 void main() {
-  testWidgets('standalone Material app renders Yoga controls and forwards edits', (tester) async {
+  testWidgets('standalone Material app renders controls and forwards edits', (tester) async {
     final events = <String>[];
     late ui.ControlElement<String> field;
     void build(ui.NativeElement root) {

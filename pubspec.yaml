@@ -8,9 +8,12 @@ workspace:
   - packages/native_ui_appkit
   - packages/native_ui_appkit_sdk
   - packages/native_ui_core
+  - packages/native_ui_eval
+  - packages/native_ui_gallery
   - packages/native_ui_uikit
   - packages/native_ui_uikit_sdk
   - packages/native_ui_web
+  - packages/native_ui_yoga
   - packages/native_ui_zero
 dev_dependencies:
   ffigen: 23.0.0

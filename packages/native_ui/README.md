@@ -39,3 +39,15 @@ and a named builder to `WebHost.mount` when using `webdev serve --web-hot-reload
 The host calls `reassemble()` after the compiler patches the running code.
 Use stable keys for edits and focus. Read `host.root` after a rebuild
 because the old tree and its listeners are disposed.
+
+## Layout
+
+`Yoga.initialize()` loads Yoga and registers the default for
+`NativeElement.root()`. The Apple and browser hosts use `YogaLayoutEngine`.
+For a shared builder, use `package:native_ui_core/tree.dart` and the
+engine-neutral `element.style` setters. Dot shorthand such as
+`..flexDirection = .row` works across hosts. Replace explicit Yoga enums
+with their layout counterparts, such as `LayoutFlexDirection.row`.
+For Yoga-only properties, use `element.style.yoga`, for example
+`element.style.yoga.positionType = .absolute`. Keep tree ownership with
+`NativeElement` when using this accessor.

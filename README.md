@@ -1,7 +1,9 @@
 # Native UI for Dart
 
-Build a tree of AppKit, UIKit, browser DOM or Flutter controls in Dart. [Yoga](https://github.com/hippolabs-org/dart-yoga)
-lays out each view in logical points. The platform renders controls and handles input.
+Build a tree of AppKit, UIKit, browser DOM or Flutter controls in Dart.
+Flutter lays out its widgets with Flutter constraints, Flex and Wrap.
+AppKit, UIKit and the DOM use [Yoga](https://github.com/hippolabs-org/dart-yoga).
+All hosts share the same builder, style API and input callbacks.
 
 ## Try the same gallery in a browser
 
@@ -14,7 +16,7 @@ tool/run_web.sh --debug
 
 Open [localhost:8080](http://127.0.0.1:8080/). Use `PORT=8474 tool/run_web.sh --debug`
 to change the port. The [web entry point](packages/native_ui_zero/web/main.dart)
-uses the same [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart), controls,
+uses the same [gallery](packages/native_ui_gallery/lib/src/gallery.dart), controls,
 callbacks and samples as the Zero app. Select **DOM** under **Names** to inspect
 the HTML equivalents. Under **Control style**, switch between **Browser**
 and **Styled**. Existing elements keep their values and selection. The
@@ -24,7 +26,7 @@ also supports application CSS. Yoga lays out the tree in the browser.
 ### Web hot reload
 
 Move the slider, open **Fields** and type a name. Change the heading
-`Contact and account` in [gallery.dart](packages/native_ui_zero/lib/src/gallery/gallery.dart)
+`Contact and account` in [gallery.dart](packages/native_ui_gallery/lib/src/gallery.dart)
 and save. The heading updates in the open tab. The gallery keeps its page,
 navigation stack, tabs, slider position, text, focus and selection.
 The footer shows **Hot reloaded**. Compile errors leave the last build
@@ -73,7 +75,7 @@ dart pub get
 dart run packages/native_ui_zero/example/showcase.dart --debug
 ```
 
-The [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart) demonstrates 43 shared
+The [gallery](packages/native_ui_gallery/lib/src/gallery.dart) demonstrates 43 shared
 controls and field variants. Try **Actions** for button styles and capacity,
 **Lists & dates** for the calendar, or **AutoFill** for 18 contact and address
 hints. **Navigation** keeps per-tab notes and a page stack. **Names** compares
@@ -87,7 +89,7 @@ need a controller or special construction, and some are deprecated.
 ### Try hot reload
 
 Write a note in the Saved tab. Change the subtitle in
-[gallery_samples.dart](packages/native_ui_zero/lib/src/gallery/gallery_samples.dart)
+[gallery_samples.dart](packages/native_ui_gallery/lib/src/gallery_samples.dart)
 and save it. The debug host incrementally compiles imported Dart files and
 rebuilds the view tree in the same window. Edits, the selected page, stack
 depth, focus and text selection survive in the gallery. If a build fails,
@@ -114,7 +116,10 @@ tools for compilation. It leaves the installed SDK unchanged.
 | [native_ui_flutter_material](packages/native_ui_flutter_material) | MaterialRenderer using material_ui |
 | [native_ui_flutter_cupertino](packages/native_ui_flutter_cupertino) | CupertinoRenderer using cupertino_ui |
 | [native_ui_web](packages/native_ui_web) | Standalone DOM controls, including typed inputs, lists and buttons |
-| [native_ui_core](packages/native_ui_core) | The `NativePlatform` and `NativeView` contracts and shared Apple view ownership |
+| [native_ui_core](packages/native_ui_core) | Shared tree, controls, layout contracts and Apple view ownership |
+| [native_ui_eval](packages/native_ui_eval) | Paired layout and update benchmarks against direct Flutter and AppKit |
+| [native_ui_yoga](packages/native_ui_yoga) | Yoga layout for native and DOM views |
+| [native_ui_gallery](packages/native_ui_gallery) | The shared Dart gallery builder and its sample data |
 | [native_ui](packages/native_ui) | Runtime backend selection, a retained tree and Yoga layout |
 | [native_ui_zero](packages/native_ui_zero) | A single-window Flutter Zero host for macOS that re-exports `native_ui` |
 | [native_ui_appkit_sdk](packages/native_ui_appkit_sdk) | Optional generated AppKit types such as `NSLevelIndicator` and `NSColorWell` |
@@ -134,6 +139,31 @@ dependencies:
 The platform packages depend on the small shared core. Each can be used
 without the other backends, Yoga or Zero. When you depend on `native_ui`, the
 native build hooks compile only the bridge for the target OS.
+
+## Share layout code
+
+Import `package:native_ui_core/tree.dart` in a shared builder. Both `native_ui`
+and `native_ui_flutter` re-export these types. The host chooses the layout
+engine, independently of the control renderer.
+
+```dart
+import 'package:native_ui_core/tree.dart';
+
+void buildSettings(NativeElement root) {
+  final row = root.container();
+  row.style
+    ..flexDirection = .row
+    ..alignItems = .center
+    ..gap = 12;
+  row.label('Notifications').style.flexGrow = 1;
+  row.control(const Toggle(), key: 'notifications');
+}
+```
+
+The Flutter host, its renderers and its gallery have no Yoga dependency.
+See [Flutter layout](packages/native_ui_flutter#layout) for sizing and
+timing differences. On Apple and DOM hosts, `element.style.yoga` exposes
+the underlying Yoga node for engine-specific styles.
 
 ## Mount in an existing web page
 
@@ -276,7 +306,7 @@ tab indices start at zero.
 
 ## Navigate and use glass
 
-`NavigationStack` uses Yoga and the platform's native navigation bar.
+`NavigationStack` uses the host layout engine and the platform navigation bar.
 Covered pages keep their native views and edits. Back and `pop()` dispose
 the top page, while `popToRoot()` leaves only the first page.
 
@@ -293,8 +323,8 @@ stack.push('Library', (page) {
 
 The stack is managed in Dart. It does not install a UIKit navigation
 controller or provide interactive swipe transitions. For tabbed content,
-use `TabBar` and show the selected page in `onChanged`. The [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart)
-keeps each tab mounted and switches its Yoga display mode.
+use `TabBar` and show the selected page in `onChanged`. The [gallery](packages/native_ui_gallery/lib/src/gallery.dart)
+keeps each tab mounted and switches its display mode.
 
 Pass `sidebar: Sidebar(['Home', 'Saved'], onChanged: selectPage)` to
 `runNativeUi` or `AppKitWindow` for a collapsible AppKit split view with
@@ -359,13 +389,20 @@ own implementation. Import the corresponding backend to access
 `(root.view as AppleView).handle` and attach that borrowed NSView or UIView to
 the host. The iOS app supplies its own window and view controller.
 
-- Set Yoga properties on `element.style`. Add children with `container()`,
+- Set shared layout properties on `element.style`. Add children with `container()`,
   `label()` and `button()`. Label and button measurements use the native
   single-line intrinsic size.
 - Changing `element.text` remeasures the control and relays out the tree.
   Call `root.relayout()` after a batch of style or structural edits.
 - Detach and dispose the root when the host closes. Each element owns its
   children. Use the element API to change the tree and manage its lifetime.
+
+## Compare performance
+
+Run `tool/eval.sh flutter` or `tool/eval.sh appkit` for direct and Native UI
+versions of the same column. The [evaluation package](packages/native_ui_eval)
+records mount, resize and single-label update times, raw samples, medians and
+p95. Compare each host with its own baseline.
 
 ## Verify
 

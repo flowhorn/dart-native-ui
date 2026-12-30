@@ -42,6 +42,6 @@ void settings(ui.NativeElement root) {
 }
 ```
 
-Give the host bounded constraints. Yoga positions the shared tree and
-Flutter lays out the controls inside those bounds. See the [host guide](../native_ui_flutter)
+Give the host bounded constraints. Flutter lays out the shared tree and
+measures its widgets directly. See the [host guide](../native_ui_flutter)
 for renderer switching, hot reload and custom renderers.

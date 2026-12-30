@@ -1,0 +1,11 @@
+name: native_ui_gallery
+description: Shared control gallery for native, browser and Flutter hosts.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_gallery
+resolution: workspace
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui_core:
+    path: ../native_ui_core

@@ -7,6 +7,8 @@ resolution: workspace
 environment:
   sdk: ^3.13.0
 dependencies:
+  native_ui_gallery:
+    path: ../native_ui_gallery
   native_ui:
     path: ../native_ui
   native_ui_appkit:

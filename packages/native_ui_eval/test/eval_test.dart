@@ -1,0 +1,51 @@
+import 'dart:convert';
+
+import 'package:native_ui_eval/native_ui_eval.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('sample order, median and nearest-rank p95', () {
+    final timings = Measurements([for (var i = 20; i > 0; i--) i.toDouble()]);
+    expect(timings.median, 10.5);
+    expect(timings.p95, 19);
+    expect(timings.samples.first, 20);
+    expect(() => Measurements([]), throwsArgumentError);
+    expect(() => Measurements([double.nan]), throwsArgumentError);
+    expect(() => Measurements([-1]), throwsArgumentError);
+  });
+
+  test('warmups verified and excluded, ratios and raw data survive JSON', () async {
+    final suite = EvalSuite(platform: 'test', mode: 'fake', warmup: 1, samples: 3);
+    var checks = 0;
+    await suite.compare(
+      'work',
+      baseline: Benchmark(
+        sample: (i) => i.toDouble(),
+        verify: (_) {
+          checks++;
+        },
+      ),
+      nativeUi: Benchmark(sample: (i) async => i * 2.0),
+    );
+    final result = jsonDecode(jsonEncode(suite))['results'].single;
+    expect(checks, 4);
+    expect(result['baseline']['samples'], [1, 2, 3]);
+    expect(result['native_ui']['median'], 4);
+    expect(result['median_ratio'], 2);
+  });
+
+  test('failed verification releases the fixture without reporting a result', () async {
+    final suite = EvalSuite(platform: 'test', mode: 'fake');
+    var disposed = false;
+    final broken = Benchmark(
+      sample: (_) => 1.0,
+      verify: (_) => throw StateError('bad geometry'),
+      dispose: () {
+        disposed = true;
+      },
+    );
+    await expectLater(suite.compare('work', baseline: broken, nativeUi: broken), throwsStateError);
+    expect(disposed, isTrue);
+    expect(suite.toJson()['results'], isEmpty);
+  });
+}

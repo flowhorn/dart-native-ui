@@ -134,13 +134,13 @@ extension _MoreControls on _Body {
         },
       ),
     );
-    selected = center.label(_date(calendar.value), fontSize: 18)..decorate(.heading);
+    selected = _styled(center.label(_date(calendar.value), fontSize: 18), .heading);
     _resetters.add(() => selected.text = _date(samples.date));
-    dates.label('Select a day to update the meeting date.', fontSize: 13).decorate(.secondary);
+    _styled(dates.label('Select a day to update the meeting date.', fontSize: 13), .secondary);
   }
 
   void _caption(NativeElement panel, String name, String mac, String ios) {
-    final caption = panel.label(name, fontSize: 12)..decorate(.secondary);
+    final caption = _styled(panel.label(name, fontSize: 12), .secondary);
     _names[caption] = [name, mac, ios];
   }
 
@@ -172,14 +172,14 @@ extension _MoreControls on _Body {
     detail.style
       ..gap = 12
       ..setPadding(.vertical, 20);
-    final heading = detail.label('', fontSize: 19)..decorate(.heading);
-    final parents = detail.label('', fontSize: 13)..decorate(.secondary);
+    final heading = _styled(detail.label('', fontSize: 19), .heading);
+    final parents = _styled(detail.label('', fontSize: 13), .secondary);
     final package = detail.control(const SelectableText(''));
     final example = detail.container()..expand();
     example.style
       ..gap = 8
       ..justifyContent = .center;
-    final note = detail.label('', fontSize: 12)..decorate(.secondary);
+    final note = _styled(detail.label('', fontSize: 12), .secondary);
     late ControlElement<int> kit;
     late ControlElement<String> search;
     NativeElement? list;
@@ -202,7 +202,7 @@ extension _MoreControls on _Body {
         parents.text = name.isEmpty ? 'Try another search.' : 'Extends ${views[name]}';
         note.text = '${items.length} of ${views.length} $backend views';
         if (name.isEmpty) return;
-        example.label('For a detached $backend view', fontSize: 13).decorate(.secondary);
+        _styled(example.label('For a detached $backend view', fontSize: 13), .secondary);
         for (final line in [
           'void attach(NativeElement root, $prefix.$name view) {',
           '  final kit = root.platform as $prefix.$backend;',
@@ -211,9 +211,10 @@ extension _MoreControls on _Body {
         ]) {
           example.control(SelectableText(line));
         }
-        example
-            .label('Import the SDK as $prefix. Check OS availability.', fontSize: 12)
-            .decorate(.secondary);
+        _styled(
+          example.label('Import the SDK as $prefix. Check OS availability.', fontSize: 12),
+          .secondary,
+        );
         panel.relayout();
       }
 

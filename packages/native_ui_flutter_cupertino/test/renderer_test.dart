@@ -4,7 +4,7 @@ import 'package:native_ui_flutter/native_ui_flutter.dart' as ui;
 import 'package:native_ui_flutter_cupertino/native_ui_flutter_cupertino.dart';
 
 void main() {
-  testWidgets('standalone Cupertino app renders Yoga controls and forwards edits', (tester) async {
+  testWidgets('standalone Cupertino app renders controls and forwards edits', (tester) async {
     final events = <String>[];
     late ui.ControlElement<String> field;
     void build(ui.NativeElement root) {

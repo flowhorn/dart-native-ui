@@ -4,7 +4,7 @@ import re
 
 
 def generate_index():
-    output = Path('packages/native_ui_zero/lib/src/gallery/gallery_index.g.dart')
+    output = Path('packages/native_ui_gallery/lib/src/gallery_index.g.dart')
     lines = ['// Generated from the two SDK packages by tool/gallery_index.py.', '']
     for kit, root in [('appkit', 'NSView'), ('uikit', 'UIView')]:
         source = Path(f'packages/native_ui_{kit}_sdk/lib/sdk.g.dart').read_text()

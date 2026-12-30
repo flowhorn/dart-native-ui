@@ -2,20 +2,25 @@
 library;
 
 import 'package:flutter/widgets.dart' as f;
-import 'package:native_ui/native_ui.dart';
+import 'package:flutter/rendering.dart' show RenderBox;
+import 'package:native_ui_core/tree.dart';
 
-export 'package:native_ui/native_ui.dart';
+export 'package:native_ui_core/tree.dart';
 
 part 'src/host.dart';
+part 'src/layout.dart';
 
-/// Implement in a widget library or in the application. Sizes are logical
-/// pixels before Yoga constraints. [build] receives the positioned children
-/// for a container and null for a leaf.
+/// Implement in a widget library or in the application. Flutter lays out
+/// the widget returned by [build] under its parent's constraints.
 abstract class FlutterRenderer {
   const FlutterRenderer();
 
   FlutterPlatform createPlatform() => FlutterPlatform(this);
-  f.Size measure(FlutterNode node);
+
+  /// Optional preferred dimensions for controls that need bounded space.
+  /// A zero component leaves that axis to the widget and its constraints.
+  f.Size measure(FlutterNode node) => f.Size.zero;
+
   f.Widget build(f.BuildContext context, FlutterNode node, f.Widget? children);
 }
 
@@ -53,7 +58,14 @@ sealed class FlutterNode implements NativeView {
   FlutterContainer? _parent;
   bool _disposed = false;
   bool get isDisposed => _disposed;
-  ViewFrame _frame = (left: 0, top: 0, width: 0, height: 0);
+  late final _FlutterLayoutNode _layout;
+  final _key = f.GlobalKey();
+
+  // A leaf edit invalidates just its own builder. Flutter propagates any
+  // resulting size change to the enclosing flex or wrap automatically.
+  void _rebuild() {
+    if (_key.currentContext case f.Element element) element.markNeedsBuild();
+  }
 
   void _check() {
     if (_disposed) throw StateError('Flutter view disposed');
@@ -69,9 +81,7 @@ sealed class FlutterNode implements NativeView {
   @override
   set frame(ViewFrame next) {
     _check();
-    if (next == _frame) return;
-    _frame = next;
-    platform._changed?.call();
+    throw UnsupportedError('Flutter manages frames through widget constraints');
   }
 
   @override
@@ -90,26 +100,19 @@ sealed class FlutterNode implements NativeView {
   }
 
   f.Widget _widget() => f.Builder(
+    key: _key,
     builder: (context) {
-      f.Widget? children;
-      if (this case FlutterContainer container) {
-        children = f.Stack(
-          fit: f.StackFit.expand,
-          children: [
-            for (final child in container._children)
-              if (child._frame.width > 0 && child._frame.height > 0)
-                f.Positioned(
-                  key: f.ObjectKey(child),
-                  left: child._frame.left,
-                  top: child._frame.top,
-                  width: child._frame.width,
-                  height: child._frame.height,
-                  child: child._widget(),
-                ),
-          ],
-        );
-      }
-      return platform.renderer.build(context, this, children);
+      final children = this is FlutterContainer ? _layout.buildChildren() : null;
+      final renderer = platform.renderer;
+      final widget = renderer.build(context, this, children);
+      if (_parent == null) return widget;
+      final preferred = renderer.measure(this);
+      if (preferred == f.Size.zero) return widget;
+      return f.SizedBox(
+        width: preferred.width > 0 ? preferred.width : null,
+        height: preferred.height > 0 ? preferred.height : null,
+        child: widget,
+      );
     },
   );
 }
@@ -144,7 +147,7 @@ final class FlutterLabel extends FlutterNode {
   set text(String next) {
     _check();
     _text = next;
-    platform._changed?.call();
+    _rebuild();
   }
 }
 
@@ -164,7 +167,7 @@ final class FlutterControl<T> extends FlutterNode implements ControlView<T> {
     _check();
     spec.validate(next);
     _value = next;
-    platform._changed?.call();
+    _rebuild();
   }
 
   void edit(T next) {

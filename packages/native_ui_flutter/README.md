@@ -1,7 +1,7 @@
 # native_ui_flutter
 
 Mount a shared `native_ui` builder in a Flutter app. The host owns the
-retained Dart tree, applies Yoga frames to Flutter widgets and dispatches
+retained Dart tree, builds a Flutter widget hierarchy and dispatches
 edits to the builder's callbacks. The package imports Flutter's widgets
 layer. The application or a separate design-system package supplies
 the renderer.
@@ -42,7 +42,7 @@ void buildSettings(ui.NativeElement root) {
 ```
 
 Place the host in a bounded region such as an `Expanded` or `SizedBox`.
-It initializes Yoga, follows its constraints and can scroll a taller tree
+It follows its constraints and can scroll a taller tree
 when a custom `layout` callback sets the content height. Keep a stable
 named builder. Flutter hot reload and builder replacement rebuild the tree
 and restore edited values with compatible keys. Keep other state outside
@@ -50,21 +50,32 @@ the builder. Widget-local state such as focus can reset during a rebuild.
 
 ## Layout
 
-Flutter supplies the host bounds. Yoga resolves the shared tree's flex,
-spacing, wrapping and visibility rules using the renderer's preferred
-control sizes. Flutter positions each child at its computed frame and
-handles the layout inside that widget. Use ordinary Flutter layout around
-the host, for example to give it the remaining space beside a sidebar.
+The host uses Flutter layout directly. Neither the host nor the gallery needs
+Yoga, its native build hooks or a browser module. Use
+`package:native_ui_core/tree.dart` for builders shared with Apple or DOM apps.
+
+- Containers use `Flex` or `Wrap` with spacing, padding and alignment.
+  Growing children share available space via tight `Flexible` widgets.
+  Without a growing sibling, shrinking children use loose `Flexible` widgets.
+  Flutter distributes these slots by weight. A wrapped child uses its
+  basis as a preferred size and `Wrap` packs runs without flexing them.
+- Dimensions and percentages resolve against bounded parent constraints,
+  inside padding. An unbounded axis leaves percentage sizes to the widget.
+  A child's size is ultimately constrained by its Flutter parent.
+- Flutter measures text and action buttons with the current font and scale.
+  Renderers may suggest sizes for controls that require bounded dimensions.
+- Read child `frame` values after Flutter layout, for example in a post-frame
+  callback. Hidden elements have zero frames. Control callbacks are still
+  synchronous. Call `root.relayout()` after a batch of style edits.
 
 ## Supply a renderer
 
-Extend `FlutterRenderer` in your own package. Each implementation provides
-two methods.
+Extend `FlutterRenderer` in your own package.
 
-- `measure(node)` returns a preferred `Size` in logical pixels for a leaf.
-  Yoga applies constraints. Size labels using the same font as the widget.
+- `measure(node)` optionally returns preferred dimensions in logical pixels.
+  Its default, `Size.zero`, lets Flutter measure the widget on both axes.
 - `build(context, node, children)` returns a Flutter widget. For a
-  `FlutterContainer`, return the positioned children or wrap them in a
+  `FlutterContainer`, return the provided layout widget or wrap them in a
   decoration. For a `FlutterLabel`, use its text and font size. For a
   `FlutterControl`, switch on `node.spec` and use `node.value` for current
   state. Call `node.edit(next)` synchronously from user input or
@@ -99,7 +110,6 @@ same gallery and host, so the current page, navigation stack, control values
 and text edits survive a switch. The **Names** selector changes API labels
 independently of the control style.
 
-The example imports the shared gallery from `native_ui_zero/gallery.dart`.
+The example imports the shared gallery from `native_ui_gallery/native_ui_gallery.dart`.
 Only the example depends on the gallery and both renderers.
-The Flutter packages resolve separately
-from the Dart workspace so the browser and Apple hosts can use Dart alone.
+The Flutter packages resolve separately from the Dart workspace so the browser and Apple hosts can use Dart alone.

@@ -1,0 +1,14 @@
+name: native_ui_eval
+description: Paired performance comparisons for Native UI and direct framework implementations.
+version: 0.1.0-dev.1
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui_core:
+    path: ../native_ui_core
+dev_dependencies:
+  native_ui_zero:
+    path: ../native_ui_zero
+  test: ^1.31.0

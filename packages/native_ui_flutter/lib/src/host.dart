@@ -13,12 +13,10 @@ class NativeUiHost extends f.StatefulWidget {
 }
 
 class _HostState extends f.State<NativeUiHost> {
-  late final _ready = Yoga.initialize();
   late final _platform = widget.renderer.createPlatform().._changed = _changed;
   NativeElement? _root;
   bool _layingOut = false;
   bool _rebuild = false;
-  bool _remeasure = false;
 
   void _changed() {
     if (mounted && !_layingOut) setState(() {});
@@ -29,7 +27,6 @@ class _HostState extends f.State<NativeUiHost> {
     super.didUpdateWidget(oldWidget);
     if (widget.renderer != oldWidget.renderer) {
       _platform._renderer = widget.renderer;
-      _remeasure = true;
     }
     if (widget.build != oldWidget.build) _rebuild = true;
   }
@@ -41,7 +38,7 @@ class _HostState extends f.State<NativeUiHost> {
   }
 
   NativeElement _create() {
-    final root = NativeElement.root(platform: _platform);
+    final root = NativeElement.root(platform: _platform, engine: const FlutterLayoutEngine());
     try {
       widget.build(root);
       return root;
@@ -64,8 +61,6 @@ class _HostState extends f.State<NativeUiHost> {
       }
       _rebuild = false;
       final root = _root ??= _create();
-      if (_remeasure) root.invalidateMeasurements();
-      _remeasure = false;
       final size = bounds.biggest;
       if (widget.layout case final layout?) {
         layout(root, size.width, size.height);
@@ -87,14 +82,7 @@ class _HostState extends f.State<NativeUiHost> {
   }
 
   @override
-  f.Widget build(f.BuildContext context) => f.FutureBuilder<void>(
-    future: _ready,
-    builder: (context, snapshot) {
-      if (snapshot.hasError) return f.ErrorWidget(snapshot.error!);
-      if (snapshot.connectionState != f.ConnectionState.done) return const f.SizedBox.shrink();
-      return f.LayoutBuilder(builder: _layout);
-    },
-  );
+  f.Widget build(f.BuildContext context) => f.LayoutBuilder(builder: _layout);
 
   @override
   void dispose() {

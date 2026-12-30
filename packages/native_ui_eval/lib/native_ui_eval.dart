@@ -1,0 +1,113 @@
+/// Paired benchmarks with untimed preparation, checks and teardown.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+typedef Sample = FutureOr<double> Function(int iteration);
+
+/// Durations are in microseconds. Index zero starts the warmup sequence.
+class Benchmark {
+  const Benchmark({required this.sample, this.prepare, this.verify, this.dispose});
+  final Sample sample;
+  final FutureOr<void> Function()? prepare;
+  final FutureOr<void> Function(int iteration)? verify;
+  final FutureOr<void> Function()? dispose;
+}
+
+double timeSync(void Function() operation) {
+  final watch = Stopwatch()..start();
+  operation();
+  watch.stop();
+  return watch.elapsedTicks * 1e6 / watch.frequency;
+}
+
+Future<double> timeAsync(Future<void> Function() operation) async {
+  final watch = Stopwatch()..start();
+  await operation();
+  watch.stop();
+  return watch.elapsedTicks * 1e6 / watch.frequency;
+}
+
+class Measurements {
+  Measurements(Iterable<double> values) : samples = List.unmodifiable(values) {
+    if (samples.isEmpty || samples.any((v) => !v.isFinite || v < 0)) {
+      throw ArgumentError('Expected finite non-negative timings');
+    }
+  }
+
+  final List<double> samples;
+  late final _sorted = samples.toList()..sort();
+  double get median => (_sorted[(samples.length - 1) ~/ 2] + _sorted[samples.length ~/ 2]) / 2;
+  double get p95 => _sorted[(samples.length * .95).ceil() - 1];
+
+  Map<String, Object> toJson() => {'median': median, 'p95': p95, 'samples': samples};
+}
+
+class EvalSuite {
+  EvalSuite({required this.platform, required this.mode, this.warmup = 10, this.samples = 50}) {
+    if (warmup < 0 || samples < 1) throw ArgumentError('Invalid sample count');
+  }
+
+  final String platform;
+  final String mode;
+  final int warmup;
+  final int samples;
+  final _results = <Map<String, Object?>>[];
+
+  Future<Measurements> _run(Benchmark benchmark) async {
+    final values = <double>[];
+    try {
+      await benchmark.prepare?.call();
+      for (var i = 0; i < warmup + samples; i++) {
+        final duration = await benchmark.sample(i);
+        await benchmark.verify?.call(i);
+        if (i >= warmup) values.add(duration);
+      }
+    } finally {
+      await benchmark.dispose?.call();
+    }
+    return Measurements(values);
+  }
+
+  /// Each pair uses independent fixtures, allowing one Flutter surface to be reused.
+  Future<void> compare(
+    String workload, {
+    required Benchmark baseline,
+    required Benchmark nativeUi,
+  }) async {
+    final direct = await _run(baseline);
+    final wrapped = await _run(nativeUi);
+    final ratio = direct.median > 0 ? wrapped.median / direct.median : null;
+    _results.add({
+      'workload': workload,
+      'baseline': direct,
+      'native_ui': wrapped,
+      'median_ratio': ratio,
+    });
+    String stats(Measurements m) => '${m.median.toStringAsFixed(2)} / ${m.p95.toStringAsFixed(2)}';
+    print(
+      '$platform $workload  median / p95 (us)  direct ${stats(direct)}  '
+      'native_ui ${stats(wrapped)}  ratio ${ratio?.toStringAsFixed(2) ?? "n/a"}',
+    );
+  }
+
+  Map<String, Object> toJson() => {
+    'schema': 1,
+    'platform': platform,
+    'mode': mode,
+    'os': Platform.operatingSystemVersion,
+    'dart': Platform.version,
+    'unit': 'us',
+    'warmup': warmup,
+    'samples': samples,
+    'results': _results,
+  };
+
+  void save(String path) {
+    final file = File(path);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync('${const JsonEncoder.withIndent("  ").convert(this)}\n');
+  }
+}

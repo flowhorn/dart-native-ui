@@ -1,4 +1,4 @@
-part of '../native_ui.dart';
+part of '../tree.dart';
 
 /// Retains covered pages, including their input state. Each page has a native
 /// title bar. Back disposes the top page before revealing the previous one.

@@ -7,7 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import 'native_ui_flutter.dart' as ui;
 
-/// Common label, container and control measurement for Yoga-backed renderers.
+/// Shared label and container widgets, with bounded defaults for controls.
 abstract class ControlRenderer extends ui.FlutterRenderer {
   const ControlRenderer();
 
@@ -34,10 +34,7 @@ abstract class ControlRenderer extends ui.FlutterRenderer {
       ui.MenuButton() || ui.ToggleButton() => const Size(100, 34),
       ui.RadioGroup(:final items) => Size(110, items.length * 28),
       ui.SegmentedControl(:final items) => Size(items.length * 74, 34),
-      ui.ActionButton(initial: final title, :final symbol) => Size(
-        34 + title.length * 7.7 + (symbol == null ? 0 : 24),
-        35,
-      ),
+      ui.ActionButton() => Size.zero,
       ui.ListBox() || ui.Sidebar() => const Size(210, 240),
       ui.Calendar() => const Size(290, 295),
       ui.DateTimePicker() => const Size(200, 36),
@@ -52,19 +49,8 @@ abstract class ControlRenderer extends ui.FlutterRenderer {
   Widget buildControl(BuildContext context, ui.FlutterControl<Object?> node);
 
   @override
-  Size measure(ui.FlutterNode node) {
-    if (node is ui.FlutterContainer) return Size.zero;
-    if (node is ui.FlutterLabel) {
-      final painter = TextPainter(
-        text: TextSpan(text: node.text, style: labelStyle(node)),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final size = Size(painter.width.ceilToDouble() + 5, painter.height.ceilToDouble() + 2);
-      painter.dispose();
-      return size;
-    }
-    return measureControl(node as ui.FlutterControl<Object?>);
-  }
+  Size measure(ui.FlutterNode node) =>
+      node is ui.FlutterControl<Object?> ? measureControl(node) : Size.zero;
 
   @override
   Widget build(BuildContext context, ui.FlutterNode node, Widget? children) {
@@ -75,6 +61,8 @@ abstract class ControlRenderer extends ui.FlutterRenderer {
       case ui.FlutterLabel():
         return Align(
           alignment: Alignment.centerLeft,
+          widthFactor: 1,
+          heightFactor: 1,
           child: Text(
             node.text,
             maxLines: 2,
@@ -173,7 +161,7 @@ DateTime combineDateTime(DateTime old, DateTime day, int hour, int minute) {
   );
 }
 
-/// A button label with an optional leading symbol that fits its Yoga frame.
+/// A button label with an optional leading symbol that fits its available space.
 Widget actionLabel(String name, IconData? icon) => FittedBox(
   fit: BoxFit.scaleDown,
   child: Row(

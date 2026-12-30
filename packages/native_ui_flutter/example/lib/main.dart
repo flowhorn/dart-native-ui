@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:native_ui_flutter/native_ui_flutter.dart' as ui;
-import 'package:native_ui_zero/gallery.dart';
+import 'package:native_ui_gallery/native_ui_gallery.dart';
 
 import 'renderer.dart';
 
@@ -140,7 +140,7 @@ class _GalleryAppState extends State<GalleryApp> {
           if (wide)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Flutter  ·  Yoga', style: TextStyle(color: Color(0xff687994))),
+              child: Text('Flutter layout', style: TextStyle(color: Color(0xff687994))),
             ),
         ],
       ),

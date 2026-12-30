@@ -1,0 +1,14 @@
+name: native_ui_yoga
+description: Yoga layout for retained native_ui views on native and browser hosts.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_yoga
+resolution: workspace
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui_core:
+    path: ../native_ui_core
+  yoga: ^0.1.1
+dev_dependencies:
+  test: ^1.31.0

@@ -3,7 +3,7 @@ import 'package:native_ui_flutter/native_ui_flutter.dart' as ui;
 import 'package:native_ui_flutter/renderer_support.dart';
 import 'package:native_ui_flutter_cupertino/native_ui_flutter_cupertino.dart';
 import 'package:native_ui_flutter_material/native_ui_flutter_material.dart';
-import 'package:native_ui_zero/gallery.dart';
+import 'package:native_ui_gallery/native_ui_gallery.dart';
 
 enum ControlStyle {
   material('Material', GalleryRenderer(MaterialRenderer())),

@@ -12,8 +12,8 @@ dependencies:
     path: ../../native_ui_flutter_cupertino
   native_ui_flutter_material:
     path: ../../native_ui_flutter_material
-  native_ui_zero:
-    path: ../../native_ui_zero
+  native_ui_gallery:
+    path: ../../native_ui_gallery
 dev_dependencies:
   cupertino_ui: ^1.1.8
   flutter_test:
