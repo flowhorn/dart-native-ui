@@ -7,6 +7,11 @@ import 'package:test/test.dart';
 import 'package:web/web.dart' as dom;
 
 void main() {
+  // Firefox ignores focus requests inside the test runner's hidden iframe.
+  setUpAll(() {
+    dom.window.frameElement?.setAttribute('style', 'visibility: visible');
+  });
+
   test('reset rebuilds hidden SDK content and preserves a usable gallery', () async {
     final mount = dom.HTMLDivElement()
       ..style.width = '1024px'
