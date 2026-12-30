@@ -2,10 +2,9 @@
 library;
 
 import 'package:native_ui/web.dart';
+import 'package:native_ui_zero/src/gallery/gallery.dart';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as dom;
-
-import '../example/gallery.dart';
 
 void main() {
   test('reset rebuilds hidden SDK content and preserves a usable gallery', () async {
@@ -48,5 +47,57 @@ void main() {
         expect(mount.scrollWidth, lessThanOrEqualTo(width), reason: 'Page $index at $width');
       }
     }
+  });
+
+  test('reload preserves the stack, tab, hidden edits and active field', () async {
+    final mount = dom.HTMLDivElement()
+      ..style.width = '1024px'
+      ..style.height = '720px';
+    dom.document.body!.appendChild(mount);
+    addTearDown(() => mount.remove());
+    final gallery = Gallery();
+    final host = await WebHost.mount(mount, build: gallery.build, layout: gallery.layout);
+    addTearDown(host.dispose);
+    final sidebar = (host.root.platform as WebPlatform).control(gallery.sidebar);
+    addTearDown(sidebar.dispose);
+    void page(int index) =>
+        (sidebar.element.querySelectorAll('button').item(index)! as dom.HTMLButtonElement).click();
+    void click(String title) {
+      final buttons = mount.querySelectorAll('button');
+      for (var i = 0; i < buttons.length; i++) {
+        final node = buttons.item(i)! as dom.HTMLButtonElement;
+        if (node.textContent == title && node.offsetWidth > 0) {
+          node.click();
+          return;
+        }
+      }
+      fail('Missing button $title');
+    }
+
+    dom.HTMLInputElement input(String selector) =>
+        mount.querySelector(selector)! as dom.HTMLInputElement;
+    final slider = input('.nui-slider');
+    slider.value = '0.42';
+    slider.dispatchEvent(dom.Event('input'));
+    page(2);
+    click('Open research folder');
+    click('Saved');
+    const selector = '[placeholder="Note for Saved"]';
+    final draft = input(selector);
+    draft.focus();
+    draft.value = 'Research note';
+    draft.dispatchEvent(dom.Event('input'));
+    host.reassemble();
+    expect(mount.textContent, contains('Hot reloaded  ·  Navigation'));
+    expect(input(selector).value, 'Research note');
+    expect(dom.document.activeElement, input(selector));
+    click('Open field notes');
+    host.reassemble();
+    click('Back to library');
+    page(0);
+    expect(input('.nui-slider').value, '0.42');
+    expect(mount.querySelector('progress')!.getAttribute('value'), '0.42');
+    expect(mount.querySelectorAll('input[list]').length, 1);
+    expect(mount.textContent, contains('42%'));
   });
 }

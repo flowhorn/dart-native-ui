@@ -5,23 +5,40 @@ lays out each view in logical points. The platform renders controls and handles 
 
 ## Try the same gallery in a browser
 
-From the repository root with Dart 3.13+ and Python 3 installed, run
+From the repository root with Dart 3.14 installed, run
 
 ```sh
 dart pub get
-tool/run_web.sh
+tool/run_web.sh --debug
 ```
 
-Open [localhost:8080](http://127.0.0.1:8080/). Use `PORT=8473 tool/run_web.sh`
-to change the port. The [web entry point](packages/native_ui_zero/example/web.dart)
-uses the same [gallery](packages/native_ui_zero/example/gallery.dart), controls,
+Open [localhost:8080](http://127.0.0.1:8080/). Use `PORT=8474 tool/run_web.sh --debug`
+to change the port. The [web entry point](packages/native_ui_zero/web/main.dart)
+uses the same [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart), controls,
 callbacks and samples as the Zero app. Select **DOM** under **Names** to inspect
-the HTML equivalents. Yoga lays out the tree in the browser. The gallery stacks
-the panels on narrow screens and keeps edits across resizes.
+the HTML equivalents. Yoga lays out the tree in the browser.
 
-Run `tool/build_web.sh` to build static files in `build/gallery` without
-starting a server. Rebuild and refresh after source edits. The web target
-uses Dart compiled to JavaScript and Yoga's bundled web module.
+### Web hot reload
+
+Move the slider, open **Fields** and type a name. Change the heading
+`Contact and account` in [gallery.dart](packages/native_ui_zero/lib/src/gallery/gallery.dart)
+and save. The heading updates in the open tab. The gallery keeps its page,
+navigation stack, tabs, slider position, text, focus and selection.
+The footer shows **Hot reloaded**. Compile errors leave the last build
+running. Fix the source and save again.
+
+Debug mode uses the experimental `webdev serve --web-hot-reload` mode.
+Dart's development compiler patches libraries in memory. The host watches
+the compiler's reload generation and calls `WebHost.reassemble()` once the
+new code is linked. The builder runs again, with edited values restored by
+key just as in Zero. The new DOM tree replaces the previous one only after
+a successful build and layout. Changes to your own model are not rolled back.
+Reload the tab for changes to startup code, HTML or CSS. Restart the server
+after dependency changes. A full page refresh clears in-memory state.
+
+For a static build run `tool/build_web.sh`. This compiles Dart to JavaScript
+with Yoga's bundled web module in `build/gallery`. Run `tool/run_web.sh` without
+flags to build and serve those files with Python 3.
 
 ## Try it on macOS
 
@@ -33,7 +50,7 @@ dart pub get
 dart run packages/native_ui_zero/example/showcase.dart --debug
 ```
 
-The [gallery](packages/native_ui_zero/example/gallery.dart) demonstrates 43 shared
+The [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart) demonstrates 43 shared
 controls and field variants. Try **Actions** for button styles and capacity,
 **Lists & dates** for the calendar, or **AutoFill** for 18 contact and address
 hints. **Navigation** keeps per-tab notes and a page stack. **Names** compares
@@ -47,7 +64,7 @@ need a controller or special construction, and some are deprecated.
 ### Try hot reload
 
 Write a note in the Saved tab. Change the subtitle in
-[gallery_samples.dart](packages/native_ui_zero/example/gallery_samples.dart)
+[gallery_samples.dart](packages/native_ui_zero/lib/src/gallery/gallery_samples.dart)
 and save it. The debug host incrementally compiles imported Dart files and
 rebuilds the view tree in the same window. Edits, the selected page, stack
 depth, focus and text selection survive in the gallery. If a build fails,
@@ -103,13 +120,20 @@ import 'package:web/web.dart' as dom;
 Future<void> main() async {
   final host = await WebHost.mount(
     dom.document.getElementById('app') as dom.HTMLElement,
-    build: (root) {
-      root.style..gap = 12..setPadding(.all, 16);
-      final bar = root.control(ProgressBar());
-      root.control(Slider(onChanged: (value) => bar.value = value));
-    },
+    debug: !const bool.fromEnvironment('dart.vm.product'),
+    build: build,
   );
   // Keep host and call host.dispose() when removing this part of the page.
+}
+
+void build(NativeElement root) {
+  root.style..gap = 12..setPadding(.all, 16);
+  final bar = root.control(ProgressBar());
+  final slider = root.control(
+    Slider(onChanged: (value) => bar.value = value),
+    key: 'volume',
+  );
+  bar.value = slider.value;
 }
 ```
 
@@ -117,6 +141,15 @@ Future<void> main() async {
 a ResizeObserver. `NativeElement.root()` picks the web backend automatically.
 Browser builds exclude the Apple FFI imports. See [native_ui_web](packages/native_ui_web)
 for standalone DOM usage and browser-specific behavior.
+
+For hot reload in your own project add `webdev`, `build_runner` and
+`build_web_compilers` as dev dependencies. Run
+`dart run webdev serve --web-hot-reload` with a `web/main.dart` entry point.
+Pass a named function or method as `build`. Give each editable control a
+stable key unique to the host. A matching type with a still-valid edit
+restores silently, so initialize any dependent readouts in the builder.
+Keep longer-lived state outside the builder and use `host.root` to access
+the current tree. The standalone DOM package doesn't need the debug tools.
 
 ## Build a window
 
@@ -234,7 +267,7 @@ stack.push('Library', (page) {
 
 The stack is managed in Dart. It does not install a UIKit navigation
 controller or provide interactive swipe transitions. For tabbed content,
-use `TabBar` and show the selected page in `onChanged`. The [gallery](packages/native_ui_zero/example/gallery.dart)
+use `TabBar` and show the selected page in `onChanged`. The [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart)
 keeps each tab mounted and switches its Yoga display mode.
 
 Pass `sidebar: Sidebar(['Home', 'Saved'], onChanged: selectPage)` to

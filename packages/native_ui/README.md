@@ -33,3 +33,9 @@ See [shared and native examples](../../README.md#use-shared-controls).
 For a browser target, import `package:native_ui/web.dart` and use
 `WebHost.mount(element, build: build)` to initialize Yoga and track a DOM
 host's size. See [the web backend](../native_ui_web) for more examples.
+
+For [web hot reload](../../README.md#web-hot-reload), pass `debug: true`
+and a named builder to `WebHost.mount` when using `webdev serve --web-hot-reload`.
+The host calls `reassemble()` after the compiler patches the running code.
+Use stable keys for edits and focus. Read `host.root` after a rebuild
+because the old tree and its listeners are disposed.
