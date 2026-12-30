@@ -4,6 +4,7 @@
 @interface NUIMobileAction : NSObject <UISearchBarDelegate, UITextViewDelegate, UITextFieldDelegate, UITabBarDelegate, UITableViewDelegate, UITableViewDataSource>
 @property(nonatomic, copy) NSArray<NSString *> *icons;
 @property(nonatomic) BOOL decimal;
+@property(nonatomic, copy) NSString *kind;
 @property(nonatomic) BOOL checkbox;
 @property(nonatomic) Action callback;
 @property(nonatomic) NUIOwner owner;
@@ -13,6 +14,16 @@
 @end
 @implementation NUIMobileAction
 - (void)changed:(id)sender {
+  if ([_kind isEqual:@"radio"]) {
+    UIButton *option = sender;
+    _selection = option.tag;
+    for (UIButton *other in ((UIStackView *)option.superview).arrangedSubviews)
+      other.selected = other == option;
+  }
+  if ([_kind isEqual:@"discrete"]) {
+    UISlider *slider = sender;
+    slider.value = roundf(slider.value);
+  }
   if (_checkbox) {
     UIButton *button = sender;
     button.selected = !button.selected;
@@ -50,7 +61,13 @@ static void configureField(UITextField *field, NSString *purpose, NUIMobileActio
   if (!purpose) return;
   field.autocorrectionType = UITextAutocorrectionTypeNo;
   field.autocapitalizationType = UITextAutocapitalizationTypeNone;
+  if ([@[@"name", @"namePrefix", @"givenName", @"middleName", @"familyName", @"nameSuffix",
+         @"jobTitle", @"organizationName", @"location", @"fullStreetAddress", @"streetAddressLine1",
+         @"streetAddressLine2", @"addressCity", @"addressState", @"addressCityAndState",
+         @"sublocality", @"countryName"] containsObject:purpose])
+    field.autocapitalizationType = UITextAutocapitalizationTypeWords;
   field.textContentType = @{
+    NUI_CONTACT_HINTS(UITextContentType),
     @"username": UITextContentTypeUsername, @"email": UITextContentTypeEmailAddress,
     @"phone": UITextContentTypeTelephoneNumber, @"url": UITextContentTypeURL,
     @"postal": UITextContentTypePostalCode, @"code": UITextContentTypeOneTimeCode,
@@ -95,7 +112,8 @@ static id decode(const char *json) {
 static void selectItem(UIButton *button, NSInteger index) {
   NUIMobileAction *target = targetFor(button);
   target.selection = index;
-  [button setTitle:target.items[index] forState:UIControlStateNormal];
+  BOOL menu = [target.kind isEqual:@"menu"];
+  if (!menu) [button setTitle:target.items[index] forState:UIControlStateNormal];
   if (@available(iOS 14.0, *)) {
     NSMutableArray *actions = [NSMutableArray array];
     __weak UIButton *weakButton = button;
@@ -106,7 +124,7 @@ static void selectItem(UIButton *button, NSInteger index) {
         selectItem(current, i);
         [targetFor(current) changed:current];
       }];
-      action.state = i == index ? UIMenuElementStateOn : UIMenuElementStateOff;
+      action.state = !menu && i == index ? UIMenuElementStateOn : UIMenuElementStateOff;
       [actions addObject:action];
     }];
     button.menu = [UIMenu menuWithChildren:actions];
@@ -125,7 +143,83 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
   }
   UIView *view;
   UIControlEvents events = UIControlEventValueChanged;
-  if ([kind isEqual:@"toggle"]) {
+  target.kind = kind;
+  if ([kind isEqual:@"action"] || [kind isEqual:@"icon"]) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    if (@available(iOS 15.0, *)) {
+      NSString *style = config[@"style"];
+      UIButtonConfiguration *appearance = [UIButtonConfiguration plainButtonConfiguration];
+      if ([style isEqual:@"filled"]) appearance = [UIButtonConfiguration filledButtonConfiguration];
+      if ([style isEqual:@"bordered"] || [style isEqual:@"glass"])
+        appearance = [UIButtonConfiguration borderedButtonConfiguration];
+      if (@available(iOS 26.0, *)) {
+        if ([style isEqual:@"glass"]) appearance = [UIButtonConfiguration glassButtonConfiguration];
+      }
+      appearance.imagePadding = 6;
+      button.configuration = appearance;
+    }
+    if (config[@"symbol"]) [button setImage:[UIImage systemImageNamed:config[@"symbol"]] forState:UIControlStateNormal];
+    button.accessibilityLabel = config[@"label"];
+    events = UIControlEventTouchUpInside;
+    view = button;
+  } else if ([kind isEqual:@"toggleButton"] || [kind isEqual:@"disclosure"]) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    if ([kind isEqual:@"disclosure"]) {
+      [button setImage:[UIImage systemImageNamed:@"chevron.forward"] forState:UIControlStateNormal];
+      [button setImage:[UIImage systemImageNamed:@"chevron.down"] forState:UIControlStateSelected];
+      button.accessibilityLabel = @"Show details";
+    } else {
+      [button setTitle:config[@"title"] forState:UIControlStateNormal];
+      [button setImage:[UIImage systemImageNamed:@"checkmark"] forState:UIControlStateSelected];
+    }
+    target.checkbox = YES;
+    events = UIControlEventTouchUpInside;
+    view = button;
+  } else if ([kind isEqual:@"radio"]) {
+    UIStackView *stack = [UIStackView new];
+    stack.axis = UILayoutConstraintAxisVertical;
+    stack.distribution = UIStackViewDistributionFillEqually;
+    for (NSString *name in config[@"items"]) {
+      UIButton *option = [UIButton buttonWithType:UIButtonTypeSystem];
+      option.tag = stack.arrangedSubviews.count;
+      option.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
+      [option setTitle:name forState:UIControlStateNormal];
+      [option setImage:[UIImage systemImageNamed:@"circle"] forState:UIControlStateNormal];
+      [option setImage:[UIImage systemImageNamed:@"largecircle.fill.circle"] forState:UIControlStateSelected];
+      [option addTarget:target action:@selector(changed:) forControlEvents:UIControlEventTouchUpInside];
+      [stack addArrangedSubview:option];
+    }
+    view = stack;
+  } else if ([kind isEqual:@"discrete"]) {
+    UISlider *slider = [UISlider new];
+    slider.maximumValue = [config[@"divisions"] floatValue];
+    view = slider;
+  } else if ([kind isEqual:@"combo"]) {
+    if (@available(iOS 14.0, *)) {
+      UITextField *field = [UITextField new];
+      field.borderStyle = UITextBorderStyleRoundedRect;
+      field.placeholder = config[@"placeholder"];
+      UIButton *menu = [UIButton buttonWithType:UIButtonTypeSystem];
+      [menu setImage:[UIImage systemImageNamed:@"chevron.down"] forState:UIControlStateNormal];
+      menu.frame = CGRectMake(0, 0, 36, 34);
+      NSMutableArray *actions = [NSMutableArray array];
+      __weak UITextField *weakField = field;
+      for (NSString *name in config[@"items"]) {
+        [actions addObject:[UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *sender) {
+          UITextField *current = weakField;
+          if (!current || !targetFor(current)) return;
+          current.text = name;
+          [targetFor(current) changed:current];
+        }]];
+      }
+      menu.menu = [UIMenu menuWithChildren:actions];
+      menu.showsMenuAsPrimaryAction = YES;
+      field.rightView = menu;
+      field.rightViewMode = UITextFieldViewModeAlways;
+      events = UIControlEventEditingChanged;
+      view = field;
+    } else return NULL;
+  } else if ([kind isEqual:@"toggle"]) {
     view = [UISwitch new];
   } else if ([kind isEqual:@"checkbox"]) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -160,10 +254,10 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     stepper.maximumValue = [config[@"max"] doubleValue];
     stepper.stepValue = [config[@"step"] doubleValue];
     view = stepper;
-  } else if ([kind isEqual:@"sidebar"]) {
+  } else if ([kind isEqual:@"sidebar"] || [kind isEqual:@"list"]) {
     target.items = config[@"items"];
     target.icons = config[@"icons"];
-    UITableView *table = [[UITableView alloc] initWithFrame:(CGRect){0} style:UITableViewStyleInsetGrouped];
+    UITableView *table = [[UITableView alloc] initWithFrame:(CGRect){0} style:([kind isEqual:@"list"] ? UITableViewStylePlain : UITableViewStyleInsetGrouped)];
     table.delegate = target;
     table.dataSource = target;
     [table reloadData];
@@ -189,10 +283,19 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     view = bar;
   } else if ([kind isEqual:@"segments"]) {
     view = [[UISegmentedControl alloc] initWithItems:config[@"items"]];
-  } else if ([kind isEqual:@"picker"]) {
+  } else if ([kind isEqual:@"picker"] || [kind isEqual:@"menu"]) {
     if (@available(iOS 14.0, *)) {
       target.items = config[@"items"];
-      view = [UIButton buttonWithType:UIButtonTypeSystem];
+      UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+      [button setTitle:config[@"title"] forState:UIControlStateNormal];
+      view = button;
+    } else return NULL;
+  } else if ([kind isEqual:@"calendar"]) {
+    if (@available(iOS 14.0, *)) {
+      UIDatePicker *picker = [UIDatePicker new];
+      picker.datePickerMode = UIDatePickerModeDate;
+      picker.preferredDatePickerStyle = UIDatePickerStyleInline;
+      view = picker;
     } else return NULL;
   } else if ([@[@"date", @"time", @"datetime"] containsObject:kind]) {
     UIDatePicker *picker = [UIDatePicker new];
@@ -200,7 +303,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
         [kind isEqual:@"datetime"] ? UIDatePickerModeDateAndTime : UIDatePickerModeDate;
     if (@available(iOS 14.0, *)) picker.preferredDatePickerStyle = UIDatePickerStyleCompact;
     view = picker;
-  } else if ([kind isEqual:@"progress"]) {
+  } else if ([kind isEqual:@"progress"] || [kind isEqual:@"level"]) {
     view = [UIProgressView new];
   } else if ([kind isEqual:@"activity"]) {
     UIActivityIndicatorView *spinner = [UIActivityIndicatorView new];
@@ -216,10 +319,14 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     search.searchBarStyle = UISearchBarStyleMinimal;
     search.delegate = target;
     view = search;
-  } else if ([kind isEqual:@"area"]) {
+  } else if ([kind isEqual:@"area"] || [kind isEqual:@"selectable"]) {
     UITextView *editor = [UITextView new];
     editor.font = [UIFont preferredFontForTextStyle:UIFontTextStyleBody];
     editor.backgroundColor = UIColor.secondarySystemBackgroundColor;
+    if ([kind isEqual:@"selectable"]) {
+      editor.editable = NO;
+      editor.backgroundColor = UIColor.clearColor;
+    }
     editor.delegate = target;
     view = editor;
   } else if ([kind isEqual:@"text"] || [kind isEqual:@"secure"]) {
@@ -244,11 +351,17 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
 static CGSize nuiSize(UIView *view) {
   CGSize size = view.intrinsicContentSize;
   if (!targetFor(view)) return size;
+  if (IS(UIStackView)) {
+    CGFloat width = 0;
+    for (UIView *option in AS(UIStackView).arrangedSubviews) width = MAX(width, option.intrinsicContentSize.width);
+    return CGSizeMake(MAX(width, 120), AS(UIStackView).arrangedSubviews.count * 44);
+  }
+  if ([targetFor(view).kind isEqual:@"calendar"]) return CGSizeMake(MAX(320, size.width), MAX(340, size.height));
   if (IS(UITableView)) return CGSizeMake(240, 280);
   if (IS(UINavigationBar)) return CGSizeMake(240, 44);
   if (IS(UITabBar)) return CGSizeMake(240, 50);
   if (IS(UITextView)) return CGSizeMake(200, 80);
-  if (IS(UIButton) && targetFor(view).checkbox) return CGSizeMake(44, 44);
+  if (IS(UIButton) && targetFor(view).checkbox) return CGSizeMake(MAX(44, size.width + 24), 44);
   if (@available(iOS 14.0, *)) {
     if (IS(UIColorWell)) return CGSizeMake(44, 44);
   }
@@ -277,7 +390,16 @@ void nui_uikit_write(UIView *view, const char *json) {
       return;
     }
   }
-  if (IS(UITableView)) {
+  NUIMobileAction *target = targetFor(view);
+  if (IS(UIStackView)) {
+    target.selection = [value integerValue];
+    for (UIButton *option in AS(UIStackView).arrangedSubviews)
+      option.selected = option.tag == target.selection;
+  } else if ([target.kind isEqual:@"action"]) [AS(UIButton) setTitle:value forState:UIControlStateNormal];
+  else if ([target.kind isEqual:@"icon"]) {
+    target.symbol = value;
+    [AS(UIButton) setImage:[UIImage systemImageNamed:value] forState:UIControlStateNormal];
+  } else if (IS(UITableView)) {
     NSIndexPath *index = [NSIndexPath indexPathForRow:[value integerValue] inSection:0];
     [AS(UITableView) selectRowAtIndexPath:index animated:NO scrollPosition:UITableViewScrollPositionNone];
   } else if (IS(UINavigationBar)) AS(UINavigationBar).topItem.title = value;
@@ -293,7 +415,12 @@ void nui_uikit_write(UIView *view, const char *json) {
   else if (IS(UIDatePicker)) AS(UIDatePicker).date = [NSDate dateWithTimeIntervalSince1970:[value doubleValue]/1000];
   else if (IS(UIStepper)) AS(UIStepper).value = [value doubleValue];
   else if (IS(UISlider)) AS(UISlider).value = [value floatValue];
-  else if (IS(UIProgressView)) AS(UIProgressView).progress = [value floatValue];
+  else if (IS(UIProgressView)) {
+    AS(UIProgressView).progress = [value floatValue];
+    if ([target.kind isEqual:@"level"]) AS(UIProgressView).progressTintColor =
+        [value doubleValue] >= 0.9 ? UIColor.systemRedColor :
+        [value doubleValue] >= 0.7 ? UIColor.systemOrangeColor : UIColor.systemGreenColor;
+  }
   else if (IS(UIImageView)) {
     targetFor(view).symbol = value;
     AS(UIImageView).image = [UIImage systemImageNamed:value];
@@ -312,7 +439,12 @@ char *nui_uikit_read(UIView *view) {
       value = nuiRGB(r, g, b);
     }
   }
-  if (IS(UITableView)) value = @(AS(UITableView).indexPathForSelectedRow.row);
+  NUIMobileAction *target = targetFor(view);
+  if (IS(UIStackView)) value = @(target.selection);
+  else if ([target.kind isEqual:@"action"]) value = [AS(UIButton) titleForState:UIControlStateNormal];
+  else if ([target.kind isEqual:@"icon"]) value = target.symbol;
+  else if ([target.kind isEqual:@"discrete"]) value = @(lroundf(AS(UISlider).value));
+  else if (IS(UITableView)) value = @(AS(UITableView).indexPathForSelectedRow.row);
   else if (IS(UINavigationBar)) value = AS(UINavigationBar).topItem.title;
   else if (IS(UITabBar)) value = @(AS(UITabBar).selectedItem.tag);
   else if (IS(UITextView)) value = AS(UITextView).text ?: @"";

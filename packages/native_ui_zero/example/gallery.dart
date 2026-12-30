@@ -2,6 +2,9 @@ import 'package:native_ui_appkit/native_ui_appkit.dart';
 import 'package:native_ui_zero/native_ui_zero.dart';
 
 import 'gallery_samples.dart' as samples;
+import 'gallery_index.g.dart';
+
+part 'gallery_extras.dart';
 
 extension on NativeElement {
   void decorate(AppKitStyle role) => (view as AppleView).applyAppKitStyle(role);
@@ -25,12 +28,39 @@ extension on NativeElement {
 
 /// One retained tree keeps the pages' edits intact when navigating.
 class Gallery {
+  _Body? _body;
+  late final sidebar = Sidebar(
+    ['Controls', 'Fields', 'Navigation', 'Actions', 'Lists & dates', 'AutoFill', 'SDK browser'],
+    icons: [
+      'slider.horizontal.3',
+      'text.cursor',
+      'square.stack.3d.up',
+      'hand.tap',
+      'calendar',
+      'person.text.rectangle',
+      'chevron.left.forwardslash.chevron.right',
+    ],
+    onChanged: (index) => _body?._switchPage(index),
+  );
+
+  void build(NativeElement root) {
+    final body = _Body(sidebar);
+    body.build(root, _body);
+    _body = body;
+  }
+}
+
+// Each successful build owns a fresh set of native views and callbacks.
+class _Body {
+  _Body(this.sidebar);
+  final Sidebar sidebar;
+  int _pageIndex = 0;
+  int _depth = 1;
   final _names = <NativeElement, List<String>>{};
   final _resetters = <void Function()>[];
   late final NativeElement _event;
-  late final NativeElement _controls;
-  late final NativeElement _fields;
-  late final NativeElement _navigation;
+  final _pages = <NativeElement>[];
+  String _selectedView = 'NSButton';
   late final ControlElement<String> _symbol;
   late final ControlElement<bool> _spinner;
   late final ControlElement<double> _progress;
@@ -39,13 +69,7 @@ class Gallery {
   late final NativeElement _title;
   late final NativeElement _subtitle;
 
-  late final sidebar = Sidebar(
-    ['Controls', 'Fields', 'Navigation'],
-    icons: ['slider.horizontal.3', 'text.cursor', 'square.stack.3d.up'],
-    onChanged: _switchPage,
-  );
-
-  void build(NativeElement root) {
+  void build(NativeElement root, _Body? previous) {
     root.style
       ..setPadding(.horizontal, 26)
       ..setPadding(.vertical, 22)
@@ -65,19 +89,28 @@ class Gallery {
     final naming = header.row(gap: 8)..expand();
     naming.style.justifyContent = .flexEnd;
     naming.label('Names', fontSize: 12).decorate(.secondary);
-    naming.control(SegmentedControl(['Dart', 'AppKit', 'UIKit'], onChanged: _rename));
+    final names = naming.control(
+      SegmentedControl(['Dart', 'AppKit', 'UIKit'], onChanged: _rename),
+      key: 'names',
+    );
 
-    _controls = _page(root);
-    _selection(_section(_controls, 'checklist', 'Selection'));
-    _feedback(_section(_controls, 'slider.horizontal.3', 'Values and feedback'));
-    _fields = _page(root);
-    _identity(_section(_fields, 'person.crop.circle', 'Contact and account'));
-    _formats(_section(_fields, 'text.cursor', 'Formats and notes'));
-    _fields.style.display = .none;
-    _navigation = _page(root);
-    _stackDemo(_section(_navigation, 'square.stack.3d.up', 'Navigation stack'));
-    _tabDemo(_section(_navigation, 'rectangle.3.group', 'Tabs'));
-    _navigation.style.display = .none;
+    final controls = _page(root);
+    _selection(_section(controls, 'checklist', 'Selection'));
+    _feedback(_section(controls, 'slider.horizontal.3', 'Values and feedback'));
+    final fields = _page(root);
+    _identity(_section(fields, 'person.crop.circle', 'Contact and account'));
+    _formats(_section(fields, 'text.cursor', 'Formats and notes'));
+
+    final navigation = _page(root);
+    _stackDemo(
+      _section(navigation, 'square.stack.3d.up', 'Navigation stack'),
+      previous?._depth ?? 1,
+    );
+    _tabDemo(_section(navigation, 'rectangle.3.group', 'Tabs'));
+    _actions(_page(root));
+    _lists(_page(root));
+    _contacts(_page(root));
+    _browser(_page(root), previous);
 
     final footer = root.row();
     final live = footer.glass(cornerRadius: 19)..expand();
@@ -104,29 +137,43 @@ class Gallery {
       },
     );
     resetButton.decorate(.glass);
+    if (previous != null) {
+      _switchPage(previous._pageIndex);
+      _rename(names.value);
+      _show('Hot reloaded  ·  ${sidebar.items[_pageIndex]}');
+    }
   }
 
   void _switchPage(int index) {
     if (!_ready) return;
+    _pageIndex = index;
     _title.text = sidebar.items[index];
     _subtitle.text = [
       'Selection, values and feedback',
       'Contact, formats and notes',
       'Sidebar, page stack and tabs',
+      'Buttons, menus and indicators',
+      'Tables, suggestions and calendars',
+      'Native contact and address hints',
+      'AppKit and UIKit view bindings',
     ][index];
-    _controls.style.display = index == 0 ? .flex : .none;
-    _fields.style.display = index == 1 ? .flex : .none;
-    _navigation.style.display = index == 2 ? .flex : .none;
+    for (final (i, page) in _pages.indexed) {
+      page.style.display = i == index ? .flex : .none;
+    }
     _show(
       [
         '14 controls  ·  Selections and feedback',
         '13 fields  ·  Edit a field to see its value here',
         'Open a folder, go back or switch tabs to see which edits are kept.',
+        'Open Share or move the slider to change the capacity meter.',
+        'Select a project, choose a city or set a meeting date.',
+        'Each field sets a distinct native text content type.',
+        'Search both SDKs for a native view and select a class to inspect its binding.',
       ][index],
     );
   }
 
-  void _stackDemo(NativeElement panel) {
+  void _stackDemo(NativeElement panel, int depth) {
     final caption = panel.label('NavigationBar', fontSize: 12)..decorate(.secondary);
     _names[caption] = ['NavigationBar', 'NSStackView + NSButton', 'UINavigationBar'];
     panel.style.setPadding(.vertical, 16);
@@ -134,6 +181,7 @@ class Gallery {
     final stack = NavigationStack(
       panel,
       onChanged: (title, depth) {
+        _depth = depth;
         if (_ready) _show('Page $depth  ·  $title');
       },
     );
@@ -167,6 +215,8 @@ class Gallery {
       present(body, 'books.vertical.fill', 'Project library', 'Page 1 of 3');
       body.button('Open research folder', onPressed: openFolder);
     });
+    if (depth >= 2) openFolder();
+    if (depth >= 3) openNote();
     _resetters.add(stack.popToRoot);
     panel.label('Back restores the previous page.', fontSize: 12).decorate(.secondary);
   }
@@ -184,7 +234,7 @@ class Gallery {
       panel.relayout();
     }
 
-    _add(
+    final tabs = _add(
       panel,
       TabBar(
         [for (final item in samples.destinations) item.name],
@@ -212,9 +262,10 @@ class Gallery {
           placeholder: 'Note for ${item.name}',
           onChanged: (s) => _show('${item.name}  ·  ${s.runes.length} characters'),
         ),
+        key: 'note.${item.name}',
       ).style.width = 230;
     }
-    select(0);
+    select(tabs.value);
     _resetters.add(() => select(0));
     panel.label('Each tab keeps its own note.', fontSize: 12).decorate(.secondary);
   }
@@ -299,7 +350,7 @@ class Gallery {
     );
     final check = _row(panel, 'Checkbox', 'NSButton', 'UIButton');
     final status = _readout(check, 'Unchecked');
-    _add(
+    final checkbox = _add(
       check,
       Checkbox(
         onChanged: (checked) {
@@ -308,9 +359,10 @@ class Gallery {
         },
       ),
     );
+    if (checkbox.value) status.text = 'Checked';
     final step = _row(panel, 'Stepper', 'NSStepper', 'UIStepper');
     final count = _readout(step, '3');
-    _add(
+    final stepper = _add(
       step,
       Stepper(
         value: 3,
@@ -321,13 +373,14 @@ class Gallery {
         },
       ),
     );
+    count.text = stepper.value.toInt().toString();
     _add(
       _row(panel, 'Rating', 'NSLevelIndicator', 'UISegmentedControl'),
       Rating(value: 4, onChanged: (n) => _show('Rating  ·  $n of 5')),
     );
     final slider = _row(panel, 'Slider', 'NSSlider', 'UISlider');
     late NativeElement percent;
-    _add(
+    final position = _add(
       slider,
       Slider(
         value: 0.65,
@@ -341,6 +394,7 @@ class Gallery {
       expand: true,
     );
     percent = _readout(slider, '65%')..style.width = 42;
+    percent.text = '${(100 * position.value).round()}%';
     _progress = _add(
       _row(panel, 'ProgressBar', 'NSProgressIndicator', 'UIProgressView'),
       ProgressBar(value: 0.65),
@@ -444,8 +498,13 @@ class Gallery {
     );
   }
 
-  ControlElement<T> _add<T>(NativeElement row, Control<T> spec, {bool expand = false}) {
-    final element = row.control(spec);
+  ControlElement<T> _add<T>(
+    NativeElement row,
+    Control<T> spec, {
+    bool expand = false,
+    String? key,
+  }) {
+    final element = row.control(spec, key: key ?? spec.runtimeType.toString());
     if (expand) {
       row.children.first.style.flexGrow = 0;
       element.expand();
@@ -462,6 +521,8 @@ class Gallery {
 
   NativeElement _page(NativeElement root) {
     final page = root.row(gap: 20)..expand();
+    if (_pages.isNotEmpty) page.style.display = .none;
+    _pages.add(page);
     page.style.alignItems = .stretch;
     return page;
   }

@@ -11,27 +11,39 @@ Use an Apple Silicon Mac with macOS 14+, Xcode 26 or newer selected, Python 3 an
 
 ```sh
 dart pub get
-dart run packages/native_ui_zero/example/showcase.dart
+dart run packages/native_ui_zero/example/showcase.dart --debug
 ```
 
-The [gallery](packages/native_ui_zero/example/gallery.dart) demonstrates 30
-shared controls and field variants in one AppKit window. Select **Controls**,
-**Fields**, or **Navigation** in the sidebar. Try the slider, enter a decimal
-or edit a note in one tab and switch to another. Open the research folder
-and field notes, then use Back to revisit a page. **Reset all** restores
-the sample values. **Names** switches labels between Dart, AppKit and UIKit.
-The Mac always renders AppKit controls.
+The [gallery](packages/native_ui_zero/example/gallery.dart) demonstrates 43 shared
+controls and field variants. Try **Actions** for button styles and capacity,
+**Lists & dates** for the calendar, or **AutoFill** for 18 contact and address
+hints. **Navigation** keeps per-tab notes and a page stack. **Names** compares
+Dart, AppKit and UIKit spellings. The Mac always renders AppKit controls.
 
-For a minimal example, run `dart run packages/native_ui_zero/example/main.dart`.
+**SDK browser** searches 55 AppKit and 46 UIKit view types indexed from the
+generated bindings. It shows each class's superclass, SDK import and an
+example of attaching a detached view. The index is a reference. Some types
+need a controller or special construction, and some are deprecated.
 
-The first run compiles Yoga and the AppKit bridge, then downloads about 19 MB
-of checksum-pinned [Flutter Zero](https://github.com/knopp/flutter_zero)
-runtime and compiler artifacts into `.dart_tool/native_ui_zero`. The launcher
-uses the installed Dart SDK for build hooks and the matched Zero tools for
-AOT compilation. It creates a temporary app bundle and leaves the SDK unchanged.
-Rerun the command after edits. The upstream [Flutter Zero debug toolchain](https://github.com/knopp/flutter_zero/blob/2750f4fc9e845f498151c1cb9b2aaab876158361/dev/smoke_test/main.dart)
-supports hot reload. This launcher builds an AOT release bundle, so it has no
-VM service or hot reload. The native tree is built once on startup.
+### Try hot reload
+
+Write a note in the Saved tab. Change the subtitle in
+[gallery_samples.dart](packages/native_ui_zero/example/gallery_samples.dart)
+and save it. The debug host incrementally compiles imported Dart files and
+rebuilds the view tree in the same window. Edits, the selected page, stack
+depth, focus and text selection survive in the gallery. If a build fails,
+fix the source and save again.
+
+For any Zero entrypoint use `dart run -Dnative_ui.debug=true bin/main.dart`
+or pass `debug: true` to `runNativeUi`. Use a named builder and stable keys
+for inputs. See [reload behavior and limitations](packages/native_ui_zero/README.md#hot-reload).
+Omit the debug flag for an AOT release build.
+
+The first run compiles Yoga and the AppKit bridge and caches checksum-pinned
+[Flutter Zero](https://github.com/knopp/flutter_zero) artifacts under
+`.dart_tool/native_ui_zero`. Debug and release use separate downloads.
+The launcher uses the installed Dart SDK for build hooks and matched Zero
+tools for compilation. It leaves the installed SDK unchanged.
 
 ## Pick a package
 
@@ -68,22 +80,22 @@ Save this as `bin/main.dart` in a project with the dependency above. Run
 ```dart
 import 'package:native_ui_zero/native_ui_zero.dart';
 
-Future<void> main() => runNativeUi(
-  title: 'Greeting',
-  build: (root) {
-    root.style
-      ..alignItems = .center
-      ..justifyContent = .center
-      ..gap = 12;
-    final greeting = root.label('Hello', fontSize: 24);
-    root.button('Greet', onPressed: () => greeting.text = 'Hello from Dart!');
-  },
-);
+Future<void> main() => runNativeUi(title: 'Greeting', build: build);
+
+void build(NativeElement root) {
+  root.style
+    ..alignItems = .center
+    ..justifyContent = .center
+    ..gap = 12;
+  final name = root.control(const TextField(placeholder: 'Name'), key: 'name');
+  final greeting = root.label('Hello', fontSize: 24);
+  root.button('Greet', onPressed: () => greeting.text = 'Hello ${name.value}!');
+}
 ```
 
-The entry point runs first in the CLI and again inside Zero. Put app
-initialization inside `build` or `onReady` to run it once. Zero owns the tree,
-relays window resizes and disposes the controls on close.
+The entry point runs first in the CLI and again inside Zero. Put one-time
+window initialization in `onReady`. Zero owns the tree, handles resizes
+and disposes the controls on close.
 
 ## Use shared controls
 
@@ -117,6 +129,17 @@ AppKit’s default fill animation. The activity spinner keeps its animation.
 | Dart | AppKit | UIKit |
 | --- | --- | --- |
 | `TextField` | NSTextField | UITextField |
+| `AutofillField` | NSTextField with NSTextContentType | UITextField with UITextContentType |
+| `ComboBox` | NSComboBox | UITextField with UIMenu |
+| `SelectableText` | Selectable NSTextField | Read-only UITextView |
+| `ActionButton`, `IconButton` | NSButton | UIButton |
+| `ToggleButton`, `DisclosureButton` | NSButton | UIButton |
+| `MenuButton` | Pull-down NSPopUpButton | UIButton with UIMenu |
+| `RadioGroup` | NSStackView with radio buttons | UIStackView with buttons |
+| `ListBox` | NSTableView | UITableView |
+| `Calendar` | Calendar NSDatePicker | Inline UIDatePicker |
+| `DiscreteSlider` | NSSlider with ticks | UISlider with integer stops |
+| `LevelIndicator` | NSLevelIndicator | UIProgressView with capacity colors |
 | `UsernameField`, `EmailField`, `PhoneField`, `UrlField` | NSTextField | UITextField |
 | `PostalCodeField`, `OneTimeCodeField` | NSTextField | UITextField |
 | `IntegerField`, `DecimalField` | NSTextField + NSFormatter | UITextField + delegate |
@@ -247,6 +270,7 @@ dart analyze
 dart test
 tool/test_uikit.sh
 tool/test_tracking.sh
+python3 tool/test_hot_reload.py
 dart run packages/native_ui_zero/test/navigation.dart
 dart run packages/native_ui_zero/example/controls_smoke.dart
 dart run packages/native_ui_zero/example/smoke.dart
@@ -254,7 +278,9 @@ dart run packages/native_ui_zero/example/smoke.dart
 
 The UIKit test uses Mac Catalyst to check measurements, value updates,
 synchronous callbacks and disposal with simulated VM ownership and no UIApplication event loop.
-The last four commands need a graphical Apple Silicon Mac. The tracking
+The last five commands need a graphical Apple Silicon Mac. The reload test
+introduces a syntax error and a failing builder, then verifies recovery and
+draft retention in the same process. The tracking
 test sends 101 AppKit slider actions in event tracking mode. After each
 action it checks that Dart has already updated a label and a progress bar.
 It also checks the bar’s Core Animation presentation layers after a value jump.

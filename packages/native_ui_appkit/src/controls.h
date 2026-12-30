@@ -28,6 +28,7 @@ static void configureField(NSTextField *field, NSString *purpose) {
   field.automaticTextCompletionEnabled = NO;
   if (@available(macOS 14.0, *)) {
     field.contentType = @{
+      NUI_CONTACT_HINTS(NSTextContentType),
       @"username": NSTextContentTypeUsername, @"email": NSTextContentTypeEmailAddress,
       @"phone": NSTextContentTypeTelephoneNumber, @"url": NSTextContentTypeURL,
       @"postal": NSTextContentTypePostalCode, @"code": NSTextContentTypeOneTimeCode,
@@ -66,6 +67,8 @@ static void finishProgressAnimations(CALayer *layer) {
 @property(nonatomic, copy) NSArray<NSString *> *items;
 @property(nonatomic, copy) NSArray<NSString *> *icons;
 @property(nonatomic) BOOL selecting;
+@property(nonatomic, copy) NSString *kind;
+@property(nonatomic) NSInteger selection;
 @property(nonatomic) Action callback;
 @property(nonatomic) NUIOwner owner;
 @property(nonatomic, copy) NSString *symbol;
@@ -95,7 +98,21 @@ static void finishProgressAnimations(CALayer *layer) {
   NSTableView *table = note.object;
   if (!_selecting && table.selectedRow >= 0) [self changed:table];
 }
+- (void)comboSelected:(NSNotification *)note {
+  NSComboBox *box = note.object;
+  if (box.indexOfSelectedItem < 0 || _selecting) return;
+  box.stringValue = box.objectValueOfSelectedItem;
+  [self changed:box];
+}
 - (void)changed:(id)sender {
+  if (_selecting) return;
+  if ([_kind isEqual:@"radio"]) {
+    NSButton *button = sender;
+    _selection = button.tag;
+    for (NSButton *other in ((NSStackView *)button.superview).arrangedSubviews)
+      other.state = other == button ? NSControlStateValueOn : NSControlStateValueOff;
+  }
+  if ([_kind isEqual:@"menu"]) _selection = ((NSMenuItem *)sender).tag;
   Action callback = _callback;
   if (callback) nuiInvoke(_owner, ^{ callback(); });
 }
@@ -134,7 +151,88 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     if (!target.owner.isolate) return NULL;
     target.callback = callback;
   }
-  if ([kind isEqual:@"toggle"]) {
+  target.kind = kind;
+  if ([kind isEqual:@"action"] || [kind isEqual:@"icon"]) {
+    NSButton *button = [NSButton buttonWithTitle:@"" target:nil action:NULL];
+    NSString *style = config[@"style"];
+    if ([style isEqual:@"plain"]) {
+      button.bordered = NO;
+      button.contentTintColor = NSColor.controlAccentColor;
+    } else if ([style isEqual:@"filled"]) {
+      button.bezelColor = NSColor.controlAccentColor;
+    } else if ([style isEqual:@"glass"]) {
+      if (@available(macOS 26.0, *)) button.bezelStyle = NSBezelStyleGlass;
+    }
+    if ([kind isEqual:@"icon"]) {
+      button.imagePosition = NSImageOnly;
+      button.accessibilityLabel = config[@"label"];
+      button.toolTip = config[@"label"];
+    } else if (config[@"symbol"]) {
+      button.imagePosition = NSImageLeading;
+      button.image = [NSImage imageWithSystemSymbolName:config[@"symbol"] accessibilityDescription:nil];
+    }
+    view = button;
+  } else if ([kind isEqual:@"toggleButton"] || [kind isEqual:@"disclosure"]) {
+    NSButton *button = [NSButton buttonWithTitle:config[@"title"] ?: @"" target:nil action:NULL];
+    [button setButtonType:NSButtonTypePushOnPushOff];
+    if ([kind isEqual:@"disclosure"]) {
+      button.bezelStyle = NSBezelStyleDisclosure;
+      button.accessibilityLabel = @"Show details";
+    }
+    view = button;
+  } else if ([kind isEqual:@"menu"]) {
+    NSPopUpButton *menu = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
+    [menu addItemWithTitle:config[@"title"] ?: @""];
+    for (NSString *name in config[@"items"]) {
+      NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:name action:@selector(changed:) keyEquivalent:@""];
+      item.target = target;
+      item.tag = menu.numberOfItems - 1;
+      [menu.menu addItem:item];
+    }
+    view = menu;
+  } else if ([kind isEqual:@"radio"]) {
+    NSStackView *stack = [NSStackView new];
+    stack.orientation = NSUserInterfaceLayoutOrientationVertical;
+    stack.alignment = NSLayoutAttributeLeading;
+    stack.spacing = 6;
+    for (NSString *name in config[@"items"]) {
+      NSButton *option = [NSButton radioButtonWithTitle:name target:target action:@selector(changed:)];
+      option.tag = stack.arrangedSubviews.count;
+      [stack addArrangedSubview:option];
+    }
+    view = stack;
+  } else if ([kind isEqual:@"level"]) {
+    NSLevelIndicator *meter = [NSLevelIndicator new];
+    meter.levelIndicatorStyle = NSLevelIndicatorStyleContinuousCapacity;
+    meter.minValue = 0;
+    meter.maxValue = 1;
+    meter.warningValue = 0.7;
+    meter.criticalValue = 0.9;
+    view = meter;
+  } else if ([kind isEqual:@"discrete"]) {
+    NSSlider *slider = [NSSlider new];
+    slider.minValue = 0;
+    slider.maxValue = [config[@"divisions"] integerValue];
+    slider.numberOfTickMarks = slider.maxValue + 1;
+    slider.allowsTickMarkValuesOnly = YES;
+    slider.continuous = YES;
+    view = slider;
+  } else if ([kind isEqual:@"selectable"]) {
+    NSTextField *label = [NSTextField labelWithString:@""];
+    label.selectable = YES;
+    label.lineBreakMode = NSLineBreakByTruncatingTail;
+    view = label;
+  } else if ([kind isEqual:@"combo"]) {
+    NSComboBox *combo = [NSComboBox new];
+    [combo addItemsWithObjectValues:config[@"items"]];
+    combo.placeholderString = config[@"placeholder"];
+    combo.completes = YES;
+    [NSNotificationCenter.defaultCenter addObserver:target selector:@selector(comboSelected:)
+        name:NSComboBoxSelectionDidChangeNotification object:combo];
+    [NSNotificationCenter.defaultCenter addObserver:target selector:@selector(changed:)
+        name:NSControlTextDidChangeNotification object:combo];
+    view = combo;
+  } else if ([kind isEqual:@"toggle"]) {
     view = [NSSwitch new];
   } else if ([kind isEqual:@"checkbox"]) {
     view = [NSButton checkboxWithTitle:@"" target:nil action:NULL];
@@ -169,12 +267,14 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     stepper.increment = [config[@"step"] doubleValue];
     stepper.valueWraps = NO;
     view = stepper;
-  } else if ([kind isEqual:@"sidebar"]) {
+  } else if ([kind isEqual:@"sidebar"] || [kind isEqual:@"list"]) {
     target.items = config[@"items"];
     target.icons = config[@"icons"];
     NSTableView *table = [NSTableView new];
     table.headerView = nil;
-    table.style = NSTableViewStyleSourceList;
+    BOOL list = [kind isEqual:@"list"];
+    table.style = list ? NSTableViewStyleFullWidth : NSTableViewStyleSourceList;
+    table.usesAlternatingRowBackgroundColors = list;
     table.backgroundColor = NSColor.clearColor;
     table.allowsEmptySelection = NO;
     table.rowHeight = 34;
@@ -210,6 +310,11 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
   } else if ([kind isEqual:@"picker"]) {
     NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
     [picker addItemsWithTitles:config[@"items"]];
+    view = picker;
+  } else if ([kind isEqual:@"calendar"]) {
+    NSDatePicker *picker = [NSDatePicker new];
+    picker.datePickerStyle = NSDatePickerStyleClockAndCalendar;
+    picker.datePickerElements = NSDatePickerElementFlagYearMonthDay;
     view = picker;
   } else if ([@[@"date", @"time", @"datetime"] containsObject:kind]) {
     NSDatePicker *picker = [NSDatePicker new];
@@ -256,7 +361,7 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     return NULL;
   }
   if ([view isKindOfClass:NSControl.class] && ![view isKindOfClass:NSTextField.class]
-      && ![view isKindOfClass:NSImageView.class]) {
+      && ![view isKindOfClass:NSImageView.class] && ![kind isEqual:@"menu"]) {
     NSControl *control = (NSControl *)view;
     control.target = target;
     control.action = @selector(changed:);
@@ -268,6 +373,13 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
 static NSSize nuiSize(NSView *view) {
   NSSize size = view.intrinsicContentSize;
   if (!targetFor(view)) return size;
+  if ([targetFor(view).kind isEqual:@"radio"]) {
+    NSStackView *stack = (NSStackView *)view;
+    CGFloat width = 0;
+    for (NSView *option in stack.arrangedSubviews) width = MAX(width, option.intrinsicContentSize.width);
+    return NSMakeSize(width, stack.arrangedSubviews.count * 26);
+  }
+  if ([targetFor(view).kind isEqual:@"calendar"]) return NSMakeSize(MAX(240, size.width), MAX(180, size.height));
   if (targetFor(view).items) return NSMakeSize(190, 280);
   if ([view isKindOfClass:NUINavigationBar.class]) return NSMakeSize(220, 36);
   if ([view isKindOfClass:NSScrollView.class]) return NSMakeSize(200, 80);
@@ -292,13 +404,27 @@ static NSSize nuiSize(NSView *view) {
 
 void nui_appkit_write(NSView *view, const char *json) {
   id value = decode(json);
-  if (targetFor(view).items) {
+  NUIAction *target = targetFor(view);
+  if ([target.kind isEqual:@"menu"]) target.selection = [value integerValue];
+  else if ([target.kind isEqual:@"radio"]) {
+    target.selection = [value integerValue];
+    for (NSButton *option in AS(NSStackView).arrangedSubviews)
+      option.state = option.tag == target.selection ? NSControlStateValueOn : NSControlStateValueOff;
+  } else if ([target.kind isEqual:@"action"]) AS(NSButton).title = value;
+  else if ([target.kind isEqual:@"icon"]) {
+    target.symbol = value;
+    AS(NSButton).image = [NSImage imageWithSystemSymbolName:value accessibilityDescription:nil];
+  } else if (target.items) {
     NSTableView *table = AS(NSScrollView).documentView;
     targetFor(view).selecting = YES;
     [table selectRowIndexes:[NSIndexSet indexSetWithIndex:[value integerValue]] byExtendingSelection:NO];
     targetFor(view).selecting = NO;
   } else if (IS(NUINavigationBar)) AS(NUINavigationBar).heading.stringValue = value;
-  else if (IS(NSTextField)) AS(NSTextField).stringValue = value;
+  else if (IS(NSTextField)) {
+    target.selecting = YES;
+    AS(NSTextField).stringValue = value;
+    target.selecting = NO;
+  }
   else if (IS(NSScrollView)) ((NSTextView *)AS(NSScrollView).documentView).string = value;
   else if (IS(NSColorWell)) {
     NSInteger rgb = [value integerValue];
@@ -326,7 +452,13 @@ void nui_appkit_write(NSView *view, const char *json) {
 
 char *nui_appkit_read(NSView *view) {
   id value;
-  if (targetFor(view).items) value = @(((NSTableView *)AS(NSScrollView).documentView).selectedRow);
+  NUIAction *target = targetFor(view);
+  if ([target.kind isEqual:@"radio"] || [target.kind isEqual:@"menu"]) value = @(target.selection);
+  else if ([target.kind isEqual:@"action"]) value = AS(NSButton).title;
+  else if ([target.kind isEqual:@"icon"]) value = target.symbol;
+  else if ([target.kind isEqual:@"level"]) value = @(AS(NSLevelIndicator).doubleValue);
+  else if ([target.kind isEqual:@"discrete"]) value = @(AS(NSSlider).integerValue);
+  else if (target.items) value = @(((NSTableView *)AS(NSScrollView).documentView).selectedRow);
   else if (IS(NUINavigationBar)) value = AS(NUINavigationBar).heading.stringValue;
   else if (IS(NSTextField)) value = AS(NSTextField).stringValue;
   else if (IS(NSScrollView)) value = ((NSTextView *)AS(NSScrollView).documentView).string;

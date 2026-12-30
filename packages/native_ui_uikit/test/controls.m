@@ -29,7 +29,7 @@ static void notify(void) { assert(current == owner); count++; }
 
 static UIView *create(NSString *kind, NSString *value) {
   NSString *json = [NSString stringWithFormat:
-    @"{\"kind\":\"%@\",\"pages\":4,\"min\":0,\"max\":10,\"step\":1,\"items\":[\"A\",\"B\"]}", kind];
+    @"{\"kind\":\"%@\",\"title\":\"Test\",\"divisions\":5,\"pages\":4,\"min\":0,\"max\":10,\"step\":1,\"items\":[\"A\",\"B\"]}", kind];
   void *handle = nui_uikit_control(json.UTF8String, notify, &api);
   assert(handle);
   UIView *view = (__bridge UIView *)handle;
@@ -58,6 +58,11 @@ int main(void) {
     nui_uikit_release(label);
     nui_uikit_release(glass);
     NSArray *views = @[
+      create(@"radio", @"1"), create(@"list", @"1"), create(@"combo", @"\"Blue\""),
+      create(@"toggleButton", @"true"), create(@"disclosure", @"false"),
+      create(@"icon", @"\"star\""), create(@"action", @"\"Go\""), create(@"menu", @"1"),
+      create(@"calendar", @"1767225600000"), create(@"level", @"0.75"),
+      create(@"discrete", @"3"), create(@"selectable", @"\"Copy me\""),
       create(@"text", @"\"Hello\""), create(@"search", @"\"Moon\""),
       create(@"secure", @"\"abc\""), create(@"toggle", @"true"),
       create(@"stepper", @"4"), create(@"segments", @"1"),
@@ -68,7 +73,7 @@ int main(void) {
       create(@"sidebar", @"1"), create(@"navigation", @"\"Library\""), create(@"tabs", @"1"),
       create(@"symbol", @"\"heart\""), create(@"activity", @"true"),
     ];
-    for (NSString *purpose in @[@"username", @"email", @"phone", @"url", @"code", @"postal", @"integer", @"decimal"]) {
+    for (NSString *purpose in @[@"username", @"email", @"phone", @"url", @"code", @"postal", @"givenName", @"countryName", @"addressCity", @"integer", @"decimal"]) {
       NSString *json = [NSString stringWithFormat:@"{\"kind\":\"text\",\"purpose\":\"%@\"}", purpose];
       void *handle = nui_uikit_control(json.UTF8String, notify, &api);
       UITextField *field = (__bridge UITextField *)handle;

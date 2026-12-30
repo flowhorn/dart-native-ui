@@ -40,4 +40,15 @@ void main() {
     expect(const PhoneField().options['purpose'], 'phone');
     expect(const TextField().options, {'placeholder': ''});
   });
+
+  test('extended controls reject invalid initial and restored values', () {
+    expect(() => MenuButton('Actions', []), throwsRangeError);
+    expect(() => RadioGroup(['A'], selection: 2), throwsRangeError);
+    expect(() => ListBox(['A']).validate(-1), throwsRangeError);
+    expect(() => ComboBox([]), throwsArgumentError);
+    expect(() => LevelIndicator(value: double.nan), throwsRangeError);
+    expect(() => DiscreteSlider(divisions: 0), throwsRangeError);
+    expect(() => DiscreteSlider(divisions: 5).validate(6), throwsRangeError);
+    expect(AutofillField(.addressCity).options['purpose'], 'addressCity');
+  });
 }

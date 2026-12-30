@@ -28,3 +28,14 @@ static NSInteger nuiByte(CGFloat component) {
 static NSNumber *nuiRGB(CGFloat red, CGFloat green, CGFloat blue) {
   return @((nuiByte(red) << 16) | (nuiByte(green) << 8) | nuiByte(blue));
 }
+
+// Both frameworks expose the same contact hints under different prefixes.
+#define NUI_CONTACT_HINTS(P) \
+    @"name": P##Name, @"namePrefix": P##NamePrefix, @"givenName": P##GivenName, \
+    @"middleName": P##MiddleName, @"familyName": P##FamilyName, @"nameSuffix": P##NameSuffix, \
+    @"nickname": P##Nickname, @"jobTitle": P##JobTitle, @"organizationName": P##OrganizationName, \
+    @"location": P##Location, @"fullStreetAddress": P##FullStreetAddress, \
+    @"streetAddressLine1": P##StreetAddressLine1, @"streetAddressLine2": P##StreetAddressLine2, \
+    @"addressCity": P##AddressCity, @"addressState": P##AddressState, \
+    @"addressCityAndState": P##AddressCityAndState, @"sublocality": P##Sublocality, \
+    @"countryName": P##CountryName

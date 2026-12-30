@@ -1,5 +1,6 @@
 """Generate SDK bindings without duplicating ffigen's root name set per method."""
 from finish_sdk import finish
+from gallery_index import generate_index
 import json
 from pathlib import Path
 import shutil
@@ -47,3 +48,4 @@ if __name__ == '__main__':
     for framework in sys.argv[1:] or ['UIKit', 'AppKit']:
         run(framework)
         finish(framework)
+    generate_index()

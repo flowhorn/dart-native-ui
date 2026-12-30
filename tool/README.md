@@ -26,3 +26,8 @@ Swift-only types and APIs, variadic methods, globals and free C functions
 are outside its scope. The compiler can omit unavailable declarations and
 resolve conflicts between inherited selectors. Check the target SDK and OS
 when using a specific native type. Newer headers can change the emitted API.
+
+The generator also refreshes the gallery's view index. Run
+`python3 tool/gallery_index.py` to rebuild only the index from the checked-in
+SDKs. This follows the generated superclass chain up to NSView or UIView.
+The gallery can search it without importing the full SDK packages.

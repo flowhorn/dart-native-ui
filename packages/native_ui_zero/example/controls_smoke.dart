@@ -21,6 +21,23 @@ Future<void> main() => runNativeUi(
       check(control.value == next, 'Update ${spec.kind}');
     }
 
+    roundTrip(RadioGroup(['A', 'B']), 1);
+    roundTrip(ListBox(['A', 'B']), 1);
+    roundTrip(MenuButton('Share', ['Mail', 'Notes']), 1);
+    roundTrip(ComboBox(['Red', 'Blue']), 'Green');
+    roundTrip(Calendar(value: DateTime(2026, 1, 1)), DateTime(2026, 6, 1));
+    roundTrip(const SelectableText('First'), 'Second');
+    roundTrip(const ToggleButton('Pin'), true);
+    roundTrip(const DisclosureButton(), true);
+    roundTrip(DiscreteSlider(divisions: 5), 3);
+    roundTrip(LevelIndicator(), 0.75);
+    for (final style in ButtonStyle.values) {
+      roundTrip(ActionButton('Save', style: style, onPressed: () {}), 'Done');
+    }
+    roundTrip(IconButton('star', label: 'Star', onPressed: () {}), 'heart');
+    for (final hint in AutofillHint.values) {
+      roundTrip(AutofillField(hint), 'Test');
+    }
     roundTrip(const TextField(), 'Zoë 🌲');
     roundTrip(const SecureField(), 'abc');
     roundTrip(const SearchField(), 'Arts');

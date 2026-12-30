@@ -299,3 +299,138 @@ final class Sidebar extends Choice {
   @override
   Map<String, Object> get options => {...super.options, 'icons': icons};
 }
+
+/// A scrollable, single-selection table, independent of the window sidebar.
+final class ListBox extends Choice {
+  ListBox(List<String> items, {int selection = 0, void Function(int)? onChanged})
+    : super('list', items, selection, onChanged);
+}
+
+final class RadioGroup extends Choice {
+  RadioGroup(List<String> items, {int selection = 0, void Function(int)? onChanged})
+    : super('radio', items, selection, onChanged);
+}
+
+/// A fixed-title menu. The value is the last action chosen.
+final class MenuButton extends Choice {
+  MenuButton(this.title, List<String> items, {int selection = 0, void Function(int)? onChanged})
+    : super('menu', items, selection, onChanged);
+  final String title;
+  @override
+  Map<String, Object> get options => {...super.options, 'title': title};
+}
+
+/// Text input with a drop-down list. Free-form entries are allowed.
+final class ComboBox extends Field {
+  ComboBox(
+    List<String> suggestions, {
+    String value = '',
+    String placeholder = '',
+    void Function(String)? onChanged,
+  }) : items = List.unmodifiable(suggestions),
+       super('combo', value, onChanged, placeholder) {
+    if (items.isEmpty) throw ArgumentError.value(suggestions, 'suggestions');
+  }
+  final List<String> items;
+  @override
+  Map<String, Object> get options => {...super.options, 'items': items};
+}
+
+/// An inline month calendar.
+final class Calendar extends TemporalControl {
+  Calendar({DateTime? value, void Function(DateTime)? onChanged})
+    : super('calendar', value, onChanged);
+}
+
+enum ButtonStyle { plain, bordered, filled, glass }
+
+/// A styled push button whose current value is its title.
+final class ActionButton extends Control<String> {
+  ActionButton(
+    String title, {
+    this.symbol,
+    this.style = ButtonStyle.bordered,
+    required void Function() onPressed,
+  }) : super('action', title, (_) => onPressed());
+  final String? symbol;
+  final ButtonStyle style;
+  @override
+  Map<String, Object> get options => {'symbol': ?symbol, 'style': style.name};
+}
+
+/// A button showing an SF Symbol. Its value is the symbol name.
+final class IconButton extends Control<String> {
+  IconButton(String symbol, {required this.label, required void Function() onPressed})
+    : super('icon', symbol, (_) => onPressed());
+  final String label;
+  @override
+  Map<String, Object> get options => {'label': label};
+}
+
+final class ToggleButton extends Control<bool> {
+  const ToggleButton(this.title, {bool value = false, void Function(bool)? onChanged})
+    : super('toggleButton', value, onChanged);
+  final String title;
+  @override
+  Map<String, Object> get options => {'title': title};
+}
+
+final class DisclosureButton extends Control<bool> {
+  const DisclosureButton({bool expanded = false, void Function(bool)? onChanged})
+    : super('disclosure', expanded, onChanged);
+}
+
+/// A capacity meter from zero to one.
+final class LevelIndicator extends RangeControl {
+  LevelIndicator({double value = 0}) : super('level', value, null, 0, 1);
+}
+
+/// A slider with integer stops from zero through [divisions], inclusive.
+final class DiscreteSlider extends Control<int> {
+  DiscreteSlider({required this.divisions, int value = 0, void Function(int)? onChanged})
+    : super('discrete', value, onChanged) {
+    RangeError.checkValueInInterval(divisions, 1, 1000, 'divisions');
+    validate(value);
+  }
+  final int divisions;
+  @override
+  Map<String, Object> get options => {'divisions': divisions};
+  @override
+  void validate(int value) => RangeError.checkValueInInterval(value, 0, divisions);
+}
+
+/// Read-only, selectable text with native copy support.
+final class SelectableText extends Control<String> {
+  const SelectableText(String text) : super('selectable', text, null);
+}
+
+/// Apple text content hints. Availability of suggestions depends on the system.
+enum AutofillHint {
+  name,
+  namePrefix,
+  givenName,
+  middleName,
+  familyName,
+  nameSuffix,
+  nickname,
+  jobTitle,
+  organizationName,
+  location,
+  fullStreetAddress,
+  streetAddressLine1,
+  streetAddressLine2,
+  addressCity,
+  addressState,
+  addressCityAndState,
+  sublocality,
+  countryName,
+}
+
+final class AutofillField extends Field {
+  AutofillField(
+    AutofillHint hint, {
+    String value = '',
+    String placeholder = '',
+    void Function(String)? onChanged,
+  }) : super('text', value, onChanged, placeholder, hint.name);
+}

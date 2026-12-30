@@ -232,7 +232,7 @@ final class AppleControl<T> extends AppleView implements ControlView<T> {
     if (pointer == nullptr) throw StateError('Cannot read ${spec.kind}');
     try {
       final raw = jsonDecode(pointer.toDartString());
-      if (spec is Toggle || spec is Checkbox || spec is ActivityIndicator) {
+      if (spec is Control<bool>) {
         return (raw == true || raw == 1) as T;
       }
       if (spec is TemporalControl) {

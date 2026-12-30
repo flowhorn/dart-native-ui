@@ -15,3 +15,17 @@ const destinations = [
   (name: 'Saved', icon: 'bookmark.fill', detail: 'Two saved ideas'),
   (name: 'Drafts', icon: 'pencil.and.outline', detail: 'One unfinished message'),
 ];
+
+const projects = [
+  'Atlas',
+  'Coastline',
+  'Field studies',
+  'Observatory',
+  'Orchard',
+  'Pine',
+  'River',
+  'Summit',
+];
+const sharing = ['Copy link', 'Send a copy', 'Add to favorites'];
+const priorities = ['Low', 'Normal', 'High'];
+const locations = ['Berlin', 'London', 'New York', 'Paris', 'Tokyo'];

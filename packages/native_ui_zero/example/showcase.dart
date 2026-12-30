@@ -2,9 +2,10 @@ import 'package:native_ui_zero/native_ui_zero.dart';
 
 import 'gallery.dart';
 
-Future<void> main() {
+Future<void> main(List<String> args) {
   final gallery = Gallery();
   return runNativeUi(
+    debug: args.contains('--debug') || const bool.fromEnvironment('native_ui.debug'),
     sidebar: gallery.sidebar,
     title: 'Native UI',
     width: 1160,
