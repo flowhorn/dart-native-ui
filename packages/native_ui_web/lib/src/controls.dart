@@ -24,9 +24,9 @@ dom.HTMLElement _controlNode(Control<Object?> spec) => _tag(switch (spec) {
 /// Writes never emit change events. Browser events invoke the Dart callback
 /// in the same event turn, after updating the current value.
 final class WebControl<T> extends WebView implements ControlView<T> {
-  WebControl._(this._platform, this.spec)
+  WebControl._(WebPlatform platform, this.spec)
     : _value = spec.initial,
-      super._(_controlNode(spec), spec.kind) {
+      super._(platform, _controlNode(spec), spec.kind) {
     try {
       _configure(spec);
       value = spec.initial;
@@ -36,7 +36,15 @@ final class WebControl<T> extends WebView implements ControlView<T> {
     }
   }
 
-  final WebPlatform _platform;
+  @override
+  ViewSize get intrinsicSize {
+    if (_platform.theme == WebTheme.browser && !isDisposed) {
+      if (spec is Toggle) return _measureElement();
+      if (spec is ActivityIndicator) return (width: 84, height: 18);
+    }
+    return super.intrinsicSize;
+  }
+
   final Control<T> spec;
   T _value;
   late void Function() _paint;
@@ -133,9 +141,12 @@ final class WebControl<T> extends WebView implements ControlView<T> {
         _paint = () => node.setAttribute('value', value.toString());
       case ActivityIndicator():
         _dimensions(22, 22);
+        final progress = _tag('progress')..setAttribute('aria-hidden', 'true');
+        node.appendChild(progress);
         node.setAttribute('role', 'status');
         _paint = () {
           final running = value as bool;
+          progress.toggleAttribute('hidden', !running);
           node.setAttribute('aria-busy', '$running');
           _name(running ? 'Loading' : 'Stopped');
         };

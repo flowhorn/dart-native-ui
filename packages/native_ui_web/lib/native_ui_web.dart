@@ -22,10 +22,14 @@ dom.HTMLElement _tag(String tag, [String? text]) {
   return node;
 }
 
+/// Browser uses browser-drawn inputs. Custom keeps only structural CSS and
+/// exposes the .nui-custom class for the application's own stylesheet.
+enum WebTheme { styled, browser, custom }
+
 /// Creates ordinary HTML elements. Append [WebView.element] to a DOM host,
 /// or let native_ui attach the complete Yoga tree.
 final class WebPlatform implements ControlPlatform, GlassPlatform {
-  WebPlatform({this.symbolBuilder, bool installStyles = true}) {
+  WebPlatform({this.symbolBuilder, bool installStyles = true, this._theme = WebTheme.styled}) {
     if (installStyles && dom.document.getElementById('native-ui-web-styles') == null) {
       dom.document.head!.appendChild(
         dom.HTMLStyleElement()
@@ -35,13 +39,33 @@ final class WebPlatform implements ControlPlatform, GlassPlatform {
     }
   }
 
+  WebTheme _theme;
+  final _views = <WebView>{};
+  final _listeners = <void Function()>{};
+  WebTheme get theme => _theme;
+
+  /// Restyle live elements in place. Focus, edits and listeners are untouched.
+  set theme(WebTheme value) {
+    if (_theme == value) return;
+    _theme = value;
+    for (final view in _views) {
+      view._applyTheme();
+    }
+    for (final listener in _listeners.toList()) {
+      listener();
+    }
+  }
+
+  void addThemeListener(void Function() listener) => _listeners.add(listener);
+  void removeThemeListener(void Function() listener) => _listeners.remove(listener);
+
   /// Supply custom icons for symbolic names. Return null for the built-in set.
   final dom.Element? Function(String name)? symbolBuilder;
 
   dom.Element _icon(String name) => symbolBuilder?.call(name) ?? _symbol(name);
 
   @override
-  WebView container() => WebView._(_tag('div'), 'container');
+  WebView container() => WebView._(this, _tag('div'), 'container');
 
   @override
   WebView glass({double cornerRadius = 18}) {
@@ -55,12 +79,12 @@ final class WebPlatform implements ControlPlatform, GlassPlatform {
   @override
   WebView label(String text, {double fontSize = 14}) {
     if (!fontSize.isFinite || fontSize <= 0) throw ArgumentError.value(fontSize);
-    return WebView._(_tag('span', text)..style.fontSize = '${fontSize}px', 'label');
+    return WebView._(this, _tag('span', text)..style.fontSize = '${fontSize}px', 'label');
   }
 
   @override
   WebView button(String title, {required void Function() onPressed}) {
-    final button = WebView._(_tag('button', title), 'button');
+    final button = WebView._(this, _tag('button', title), 'button');
     button._listen(button.element, 'click', onPressed);
     return button;
   }
@@ -68,7 +92,7 @@ final class WebPlatform implements ControlPlatform, GlassPlatform {
   /// Mount a detached DOM element as a managed leaf.
   WebView wrap(dom.HTMLElement element) {
     if (element.parentNode != null) throw StateError('Expected a detached element');
-    return WebView._(element, 'external');
+    return WebView._(this, element, 'external');
   }
 
   @override
@@ -76,11 +100,22 @@ final class WebPlatform implements ControlPlatform, GlassPlatform {
 }
 
 base class WebView implements NativeView {
-  WebView._(this.element, this._kind) {
+  WebView._(this._platform, this.element, this._kind) {
+    _platform._views.add(this);
+    _applyTheme();
     element.classList
       ..add('nui-view')
       ..add('nui-$_kind');
   }
+  final WebPlatform _platform;
+  void _applyTheme() {
+    final theme = _platform.theme;
+    for (final mode in WebTheme.values) {
+      element.classList.toggle('nui-${mode.name}', mode == theme);
+    }
+    if (_kind == 'toggle') element.toggleAttribute('switch', theme == WebTheme.browser);
+  }
+
   final dom.HTMLElement element;
   final String _kind;
 
@@ -137,7 +172,10 @@ base class WebView implements NativeView {
   @override
   ViewSize get intrinsicSize {
     _check();
-    if (_size != null) return _size!;
+    return _size ?? _measureElement();
+  }
+
+  ViewSize _measureElement() {
     // Measure unconstrained browser typography, even on an inactive page.
     final clone = element.cloneNode(true) as dom.HTMLElement;
     clone.removeAttribute('hidden');
@@ -179,6 +217,7 @@ base class WebView implements NativeView {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _platform._views.remove(this);
     for (final remove in _listeners) {
       remove();
     }

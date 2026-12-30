@@ -1,0 +1,16 @@
+name: native_ui_flutter
+description: Render native_ui builders as Flutter widgets with shared Yoga layout.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_flutter
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  native_ui:
+    path: ../native_ui
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  lints: ^6.1.0

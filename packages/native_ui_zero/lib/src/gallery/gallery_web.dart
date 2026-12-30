@@ -1,6 +1,6 @@
 import 'package:native_ui/web.dart';
 
-enum GalleryStyle { panel, separator, accentBackground, heading, secondary, number, glass }
+import 'gallery_style.dart';
 
 void decorateView(NativeView view, GalleryStyle role) {
   final node = (view as WebView).element;

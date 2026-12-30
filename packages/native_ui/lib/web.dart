@@ -51,6 +51,7 @@ final class WebHost {
       host.appendChild((root.view as WebView).element);
       session.resize();
       session._observer.observe(host);
+      (root.platform as WebPlatform).addThemeListener(session._restyle);
       if (debug) session._reload = watchReloads(session.reassemble);
       return session;
     } catch (_) {
@@ -78,6 +79,12 @@ final class WebHost {
     restore?.call(next);
   }
 
+  void _restyle() {
+    if (_disposed) return;
+    _root.invalidateMeasurements();
+    resize();
+  }
+
   void resize() => _resize(_root);
 
   void _resize(NativeElement root) {
@@ -93,6 +100,7 @@ final class WebHost {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    (root.platform as WebPlatform).removeThemeListener(_restyle);
     _reload?.cancel();
     _observer.disconnect();
     root.dispose();

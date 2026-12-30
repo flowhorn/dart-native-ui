@@ -3,7 +3,15 @@ publish_to: none
 environment:
   sdk: ^3.13.0
 workspace:
-  - packages/*
+# Keep the Flutter SDK optional for Dart and Zero consumers.
+  - packages/native_ui
+  - packages/native_ui_appkit
+  - packages/native_ui_appkit_sdk
+  - packages/native_ui_core
+  - packages/native_ui_uikit
+  - packages/native_ui_uikit_sdk
+  - packages/native_ui_web
+  - packages/native_ui_zero
 dev_dependencies:
   ffigen: 23.0.0
   lints: ^6.1.0

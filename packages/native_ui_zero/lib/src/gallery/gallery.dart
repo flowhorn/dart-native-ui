@@ -4,6 +4,7 @@ import 'package:native_ui/native_ui.dart';
 
 import 'gallery_apple.dart' if (dart.library.js_interop) 'gallery_web.dart';
 
+import 'gallery_style.dart';
 import 'gallery_samples.dart' as samples;
 import 'gallery_index.g.dart';
 
@@ -12,7 +13,14 @@ part 'gallery_extras.dart';
 const _web = bool.fromEnvironment('dart.library.js_interop');
 
 extension on NativeElement {
-  void decorate(GalleryStyle role) => decorateView(view, role);
+  void decorate(GalleryStyle role) {
+    final backend = platform;
+    if (backend is GalleryStyling) {
+      backend.decorateGalleryView(view, role);
+    } else {
+      decorateView(view, role);
+    }
+  }
 
   NativeElement row({double gap = 10}) {
     final line = container();
@@ -131,7 +139,12 @@ class _Body {
     naming.style.justifyContent = .flexEnd;
     naming.label('Names', fontSize: 12).decorate(.secondary);
     final names = naming.control(
-      SegmentedControl(['Dart', 'AppKit', 'UIKit', if (_web) 'DOM'], onChanged: _rename),
+      SegmentedControl([
+        'Dart',
+        'AppKit',
+        'UIKit',
+        if (_web && root.platform is! GalleryStyling) 'DOM',
+      ], onChanged: _rename),
       key: 'names',
     );
 
@@ -167,7 +180,7 @@ class _Body {
     _event = live.label('Drag the slider or choose a symbol to try a callback.', fontSize: 13)
       ..decorate(.secondary)
       ..expand();
-    if (_web) markStatus(_event.view);
+    if (_web && root.platform is! GalleryStyling) markStatus(_event.view);
     _ready = true;
     final resetButton = footer.button(
       'Reset all',
@@ -580,10 +593,12 @@ class _Body {
     final element = row.control(spec, key: key ?? spec.runtimeType.toString());
     if (expand) {
       row.children.first.style.flexGrow = 0;
-      if (_web) row.children.first.style.maxWidthPercent = 46;
+      if (_web || row.platform is GalleryStyling) row.children.first.style.maxWidthPercent = 46;
       element.expand();
     }
-    if (_web && spec is DateTimePicker) element.style.flexShrink = 1;
+    if ((_web || row.platform is GalleryStyling) && spec is DateTimePicker) {
+      element.style.flexShrink = 1;
+    }
     _resetters.add(() => element.value = spec.initial);
     return element;
   }
@@ -628,7 +643,7 @@ class _Body {
     final label = row.label(name, fontSize: 13);
     _names[label] = [name, mac, ios];
     _rowLabels.add(label);
-    if (_web) label.style.flexShrink = 1;
+    if (_web || row.platform is GalleryStyling) label.style.flexShrink = 1;
     label.style
       ..minWidth = 150
       ..flexGrow = 1;

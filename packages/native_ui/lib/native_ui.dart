@@ -175,6 +175,18 @@ final class NativeElement {
     _apply();
   }
 
+  /// Invalidate cached leaf measurements after a host font or theme change.
+  void invalidateMeasurements() {
+    _checkLive();
+    if (_leaf) {
+      style.markDirty();
+    } else {
+      for (final child in _children) {
+        child.invalidateMeasurements();
+      }
+    }
+  }
+
   /// Apply a batch of style or structural edits using the last host size.
   void relayout() {
     _checkLive();

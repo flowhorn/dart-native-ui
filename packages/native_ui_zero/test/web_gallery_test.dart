@@ -96,7 +96,7 @@ void main() {
     click('Back to library');
     page(0);
     expect(input('.nui-slider').value, '0.42');
-    expect(mount.querySelector('progress')!.getAttribute('value'), '0.42');
+    expect(mount.querySelector('progress.nui-progress')!.getAttribute('value'), '0.42');
     expect(mount.querySelectorAll('input[list]').length, 1);
     expect(mount.textContent, contains('42%'));
   });

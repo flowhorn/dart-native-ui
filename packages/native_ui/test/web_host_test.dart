@@ -99,4 +99,56 @@ void main() {
     host.dispose();
     expect(host.reassemble, throwsStateError);
   });
+
+  test('theme changes remeasure in place and keep another platform independent', () async {
+    final mount = dom.HTMLDivElement()
+      ..style.width = '440px'
+      ..style.height = '260px';
+    dom.document.body!.appendChild(mount);
+    addTearDown(() => mount.remove());
+    var events = 0;
+    final platform = WebPlatform();
+    final other = WebPlatform().control(const Toggle());
+    dom.document.body!.appendChild(other.element);
+    addTearDown(other.dispose);
+    late ControlElement<bool> toggle;
+    final host = await WebHost.mount(
+      mount,
+      platform: platform,
+      build: (root) {
+        root.style.alignItems = .flexStart;
+        toggle = root.control(const Toggle(value: true));
+        root.control(TextField(onChanged: (_) => events++));
+        root.control(Slider(value: 0.3));
+      },
+    );
+    addTearDown(host.dispose);
+    final field = mount.querySelector('.nui-text')! as dom.HTMLInputElement;
+    final box = mount.querySelector('.nui-toggle')! as dom.HTMLInputElement;
+    final styledWidth = toggle.frame.width;
+    String appearance(dom.Element e) =>
+        dom.window.getComputedStyle(e).getPropertyValue('appearance');
+    expect(appearance(box), 'none');
+    field.focus();
+    field.value = 'Untouched';
+    field.dispatchEvent(dom.Event('input'));
+    field.setSelectionRange(1, 4);
+    platform.theme = WebTheme.browser;
+    expect(appearance(box), isNot('none'));
+    expect(appearance(other.element), 'none');
+    expect(toggle.frame.width, lessThan(styledWidth));
+    expect(box.checked, isTrue);
+    expect(dom.document.activeElement, field);
+    expect(field.selectionStart, 1);
+    expect(field.selectionEnd, 4);
+    platform.theme = WebTheme.custom;
+    expect(field.classList.contains('nui-custom'), isTrue);
+    platform.theme = WebTheme.styled;
+    expect(toggle.frame.width, styledWidth);
+    expect(mount.querySelector('.nui-text'), field);
+    expect(field.value, 'Untouched');
+    expect(events, 1);
+    host.dispose();
+    platform.theme = WebTheme.browser;
+  });
 }

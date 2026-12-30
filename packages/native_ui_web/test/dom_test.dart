@@ -59,15 +59,18 @@ void main() {
     ];
     expect(specs, hasLength(43));
     final lists = dom.document.querySelectorAll('datalist').length;
-    for (final spec in specs) {
-      final view = kit.control(spec);
-      dom.document.body!.appendChild(view.element);
-      expect(view.value, spec.initial);
-      expect(view.intrinsicSize.width, greaterThan(0), reason: spec.kind);
-      expect(view.intrinsicSize.height, greaterThan(0), reason: spec.kind);
-      view.dispose();
-      expect(view.element.isConnected, isFalse);
-      expect(() => view.value, throwsStateError);
+    for (final theme in WebTheme.values) {
+      kit.theme = theme;
+      for (final spec in specs) {
+        final view = kit.control(spec);
+        dom.document.body!.appendChild(view.element);
+        expect(view.value, spec.initial);
+        expect(view.intrinsicSize.width, greaterThan(0), reason: spec.kind);
+        expect(view.intrinsicSize.height, greaterThan(0), reason: spec.kind);
+        view.dispose();
+        expect(view.element.isConnected, isFalse);
+        expect(() => view.value, throwsStateError);
+      }
     }
     expect(dom.document.querySelectorAll('datalist').length, lists);
   });

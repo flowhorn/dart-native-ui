@@ -1,6 +1,6 @@
 # Native UI for Dart
 
-Build a tree of AppKit, UIKit or browser DOM controls in Dart. [Yoga](https://github.com/hippolabs-org/dart-yoga)
+Build a tree of AppKit, UIKit, browser DOM or Flutter controls in Dart. [Yoga](https://github.com/hippolabs-org/dart-yoga)
 lays out each view in logical points. The platform renders controls and handles input.
 
 ## Try the same gallery in a browser
@@ -16,7 +16,10 @@ Open [localhost:8080](http://127.0.0.1:8080/). Use `PORT=8474 tool/run_web.sh --
 to change the port. The [web entry point](packages/native_ui_zero/web/main.dart)
 uses the same [gallery](packages/native_ui_zero/lib/src/gallery/gallery.dart), controls,
 callbacks and samples as the Zero app. Select **DOM** under **Names** to inspect
-the HTML equivalents. Yoga lays out the tree in the browser.
+the HTML equivalents. Under **Control style**, switch between **Browser**
+and **Styled**. Existing elements keep their values and selection. The
+gallery navigation stays styled. [WebTheme](packages/native_ui_web#themes)
+also supports application CSS. Yoga lays out the tree in the browser.
 
 ### Web hot reload
 
@@ -39,6 +42,19 @@ after dependency changes. A full page refresh clears in-memory state.
 For a static build run `tool/build_web.sh`. This compiles Dart to JavaScript
 with Yoga's bundled web module in `build/gallery`. Run `tool/run_web.sh` without
 flags to build and serve those files with Python 3.
+
+## Try the same gallery in Flutter
+
+```sh
+cd packages/native_ui_flutter/example
+flutter pub get
+flutter run -d chrome
+```
+
+The [Flutter host](packages/native_ui_flutter) accepts a shared Dart
+builder and an application-supplied renderer. The [example](packages/native_ui_flutter/example/lib/renderer.dart)
+uses Flutter SDK controls. You can provide another widget library without
+changing the builder. Flutter package resolution is separate from the Dart workspace.
 
 ## Try it on macOS
 
@@ -87,6 +103,7 @@ tools for compilation. It leaves the installed SDK unchanged.
 | --- | --- |
 | [native_ui_appkit](packages/native_ui_appkit) | macOS views, buttons, labels, windows and raw AppKit bindings |
 | [native_ui_uikit](packages/native_ui_uikit) | iOS views, buttons, labels and raw UIKit bindings in an existing host |
+| [native_ui_flutter](packages/native_ui_flutter) | Flutter widget host with a pluggable renderer |
 | [native_ui_web](packages/native_ui_web) | Standalone DOM controls, including typed inputs, lists and buttons |
 | [native_ui_core](packages/native_ui_core) | The `NativePlatform` and `NativeView` contracts and shared Apple view ownership |
 | [native_ui](packages/native_ui) | Runtime backend selection, a retained tree and Yoga layout |
