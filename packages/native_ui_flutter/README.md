@@ -51,8 +51,8 @@ two methods.
 
 See the [example renderer](example/lib/renderer.dart) and its
 [input widgets](example/lib/inputs.dart) for all shared control types.
-The renderer lives in the example app. A Cupertino or Oasis integration
-can provide its own measurements and widgets with the same contract.
+The example app uses `material_ui` and `cupertino_ui`. Other
+design systems can provide their own measurements and widgets with the same contract.
 Replacing a renderer on the same host remeasures the current tree.
 If your renderer overrides `createPlatform()` and needs a different
 platform subtype, give the host a new Flutter key.
@@ -65,11 +65,18 @@ From this directory with the Flutter SDK installed, run
 flutter pub get
 flutter test
 cd example
+flutter pub get
 flutter test
 flutter run -d chrome
 ```
 
+On a Mac you can also run `flutter run -d macos`. Use the **Material** and
+**Cupertino** switch in the sidebar or compact header. Both styles use the
+same gallery and host, so the current page, navigation stack, control values
+and text edits survive a switch. The **Names** selector changes API labels
+independently of the control style.
+
 The example imports the shared gallery from `native_ui_zero/gallery.dart`.
-It uses a Flutter application shell and Flutter SDK controls. Only the
-example depends on the gallery. The Flutter package resolves separately
+Only the example depends on the gallery and the two design systems.
+The Flutter package resolves separately
 from the Dart workspace so the browser and Apple hosts can use Dart alone.

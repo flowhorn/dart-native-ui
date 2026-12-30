@@ -1,13 +1,15 @@
 part of 'renderer.dart';
 
 class _Editor extends StatefulWidget {
-  const _Editor(this.node);
+  const _Editor(this.node, this.cupertino);
+  final bool cupertino;
   final ui.FlutterControl<Object?> node;
   @override
   State<_Editor> createState() => _EditorState();
 }
 
 class _EditorState extends State<_Editor> {
+  final focus = FocusNode();
   late final controller = TextEditingController(text: widget.node.value as String);
   @override
   void didUpdateWidget(_Editor oldWidget) {
@@ -19,6 +21,7 @@ class _EditorState extends State<_Editor> {
   @override
   void dispose() {
     controller.dispose();
+    focus.dispose();
     super.dispose();
   }
 
@@ -27,6 +30,65 @@ class _EditorState extends State<_Editor> {
     final spec = widget.node.spec;
     final multi = spec is ui.TextArea;
     final hint = spec is ui.Field ? spec.purpose : null;
+    final hints = hint == null
+        ? null
+        : [
+            switch (hint) {
+              'phone' => AutofillHints.telephoneNumber,
+              'code' => AutofillHints.oneTimeCode,
+              'postal' => AutofillHints.postalCode,
+              'url' => AutofillHints.url,
+              _ => hint,
+            },
+          ];
+    final keyboard = switch (spec) {
+      ui.EmailField() => TextInputType.emailAddress,
+      ui.PhoneField() => TextInputType.phone,
+      ui.UrlField() => TextInputType.url,
+      ui.IntegerField() || ui.OneTimeCodeField() => TextInputType.number,
+      ui.DecimalField() => const TextInputType.numberWithOptions(decimal: true, signed: true),
+      ui.TextArea() => TextInputType.multiline,
+      _ => TextInputType.text,
+    };
+    final formatters = <TextInputFormatter>[
+      if (spec is ui.IntegerField || spec is ui.DecimalField)
+        TextInputFormatter.withFunction((old, next) {
+          final format = spec is ui.IntegerField
+              ? RegExp(r'^-?[0-9]*$')
+              : RegExp(r'^-?[0-9]*[.,]?[0-9]*$');
+          return format.hasMatch(next.text) ? next : old;
+        }),
+    ];
+    if (widget.cupertino) {
+      return ios.CupertinoTextField(
+        controller: controller,
+        focusNode: focus,
+        placeholder: spec is ui.Field ? spec.placeholder : 'Notes',
+        obscureText: spec is ui.SecureField,
+        onChanged: widget.node.edit,
+        maxLines: multi ? null : 1,
+        expands: multi,
+        style: const TextStyle(fontSize: 15, color: ink),
+        autofillHints: hints,
+        keyboardType: keyboard,
+        inputFormatters: formatters,
+        clearButtonMode: spec is ui.SearchField
+            ? ios.OverlayVisibilityMode.editing
+            : ios.OverlayVisibilityMode.never,
+        suffix: spec is ui.ComboBox
+            ? ios.CupertinoButton(
+                minimumSize: Size.zero,
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                onPressed: () => _actionSheet(
+                  context,
+                  spec.items,
+                  (index) => widget.node.edit(spec.items[index]),
+                ),
+                child: const Icon(Icons.expand_more, size: 18),
+              )
+            : null,
+      );
+    }
     return TextField(
       controller: controller,
       obscureText: spec is ui.SecureField,
@@ -34,35 +96,10 @@ class _EditorState extends State<_Editor> {
       maxLines: multi ? null : 1,
       expands: multi,
       style: const TextStyle(fontSize: 14),
-      autofillHints: hint == null
-          ? null
-          : [
-              switch (hint) {
-                'phone' => AutofillHints.telephoneNumber,
-                'code' => AutofillHints.oneTimeCode,
-                'postal' => AutofillHints.postalCode,
-                'url' => AutofillHints.url,
-                _ => hint,
-              },
-            ],
-      keyboardType: switch (spec) {
-        ui.EmailField() => TextInputType.emailAddress,
-        ui.PhoneField() => TextInputType.phone,
-        ui.UrlField() => TextInputType.url,
-        ui.IntegerField() || ui.OneTimeCodeField() => TextInputType.number,
-        ui.DecimalField() => const TextInputType.numberWithOptions(decimal: true, signed: true),
-        ui.TextArea() => TextInputType.multiline,
-        _ => TextInputType.text,
-      },
-      inputFormatters: [
-        if (spec is ui.IntegerField || spec is ui.DecimalField)
-          TextInputFormatter.withFunction((old, next) {
-            final format = spec is ui.IntegerField
-                ? RegExp(r'^-?[0-9]*$')
-                : RegExp(r'^-?[0-9]*[.,]?[0-9]*$');
-            return format.hasMatch(next.text) ? next : old;
-          }),
-      ],
+      focusNode: focus,
+      autofillHints: hints,
+      keyboardType: keyboard,
+      inputFormatters: formatters,
       decoration: InputDecoration(
         isDense: true,
         hintText: spec is ui.Field ? spec.placeholder : 'Notes',

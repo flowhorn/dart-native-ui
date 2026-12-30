@@ -49,11 +49,17 @@ flags to build and serve those files with Python 3.
 cd packages/native_ui_flutter/example
 flutter pub get
 flutter run -d chrome
+# Or on a Mac
+flutter run -d macos
 ```
+
+Switch between **Material** and **Cupertino** in the sidebar or the compact
+header. The gallery keeps your current page, navigation stack and edits as
+you compare controls. The **Names** selector changes the API labels independently.
 
 The [Flutter host](packages/native_ui_flutter) accepts a shared Dart
 builder and an application-supplied renderer. The [example](packages/native_ui_flutter/example/lib/renderer.dart)
-uses Flutter SDK controls. You can provide another widget library without
+uses the `material_ui` and `cupertino_ui` packages. You can supply another widget library without
 changing the builder. Flutter package resolution is separate from the Dart workspace.
 
 ## Try it on macOS
