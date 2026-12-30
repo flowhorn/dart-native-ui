@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Native UI · Component gallery</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="gallery.css">
+  <script defer src="main.dart.js"></script>
+</head>
+<body>
+  <aside>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" aria-hidden="true">
+        <rect width="36" height="36" rx="11" fill="#2768ed"/>
+        <path d="M7 14 18 8l11 6-11 6z" fill="#fff"/>
+        <path d="m8 19 10 5 10-5M8 24l10 5 10-5" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      Native UI
+    </div>
+    <div class="caption">Gallery</div>
+    <div id="pages"></div>
+    <div class="runtime">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4" ry="10"/><path d="M2 12h20"/>
+      </svg>
+      <span>Web<span>DOM + Yoga</span></span>
+    </div>
+  </aside>
+  <main id="gallery">
+    <p id="loading" role="status">Loading gallery…</p>
+  </main>
+  <noscript>Enable JavaScript to run the Dart gallery.</noscript>
+</body>
+</html>

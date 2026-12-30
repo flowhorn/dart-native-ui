@@ -2,24 +2,19 @@
 library;
 
 import 'dart:collection';
-import 'dart:io';
 import 'dart:math' as math;
 
-import 'package:native_ui_appkit/native_ui_appkit.dart' show AppKit;
 import 'package:native_ui_core/native_ui_core.dart';
-import 'package:native_ui_uikit/native_ui_uikit.dart' show UIKit;
 import 'package:yoga/yoga.dart';
+
+import 'src/apple_platform.dart' if (dart.library.js_interop) 'src/web_platform.dart';
+
+export 'src/apple_platform.dart' if (dart.library.js_interop) 'src/web_platform.dart';
 
 export 'package:native_ui_core/native_ui_core.dart';
 export 'package:yoga/yoga.dart';
 
 part 'src/navigation.dart';
-
-NativePlatform defaultPlatform() {
-  if (Platform.isMacOS) return AppKit();
-  if (Platform.isIOS) return UIKit();
-  throw UnsupportedError('No native UI backend for ${Platform.operatingSystem}');
-}
 
 /// One native view and one Yoga node per element. A root owns all descendants.
 /// Use [style] for Yoga styles only. Manage children and disposal through this API.
@@ -195,6 +190,9 @@ final class NativeElement {
       view.frame = next;
       _applied = next;
     }
+    // A hidden container already hides its descendants. New children in
+    // such a subtree may have no computed size until Yoga displays it again.
+    if (next.width == 0 && next.height == 0) return;
     for (final child in _children) {
       child._apply();
     }

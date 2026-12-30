@@ -1,13 +1,18 @@
-import 'package:native_ui_appkit/native_ui_appkit.dart';
-import 'package:native_ui_zero/native_ui_zero.dart';
+import 'dart:math' as math;
+
+import 'package:native_ui/native_ui.dart';
+
+import 'gallery_apple.dart' if (dart.library.js_interop) 'gallery_web.dart';
 
 import 'gallery_samples.dart' as samples;
 import 'gallery_index.g.dart';
 
 part 'gallery_extras.dart';
 
+const _web = bool.fromEnvironment('dart.library.js_interop');
+
 extension on NativeElement {
-  void decorate(AppKitStyle role) => (view as AppleView).applyAppKitStyle(role);
+  void decorate(GalleryStyle role) => decorateView(view, role);
 
   NativeElement row({double gap = 10}) {
     final line = container();
@@ -43,6 +48,38 @@ class Gallery {
     onChanged: (index) => _body?._switchPage(index),
   );
 
+  /// Reflow the existing controls when the browser host changes size.
+  void layout(NativeElement root, double width, double height) {
+    final body = _body!;
+    final stacked = width < 840;
+    final narrow = width < 580;
+    root.style
+      ..setPadding(
+        .horizontal,
+        narrow
+            ? 14
+            : width < 960
+            ? 24
+            : 36,
+      )
+      ..setPadding(.vertical, narrow ? 20 : 32)
+      ..gap = narrow ? 20 : 28;
+    body._header.style.flexWrap = narrow ? .wrap : .noWrap;
+    body._naming.style
+      ..flexBasisPercent = narrow ? 100 : 0
+      ..justifyContent = narrow ? .flexStart : .flexEnd;
+    body._heading.style.flexBasisPercent = narrow ? 70 : 0;
+    for (final page in body._pages) {
+      page.style.flexDirection = stacked ? .column : .row;
+    }
+    for (final label in body._rowLabels) {
+      label.style
+        ..minWidth = narrow ? 92 : 142
+        ..minHeight = narrow ? 38 : 24;
+    }
+    root.layout(width: width, height: math.max(stacked ? 1370 : 704, height));
+  }
+
   void build(NativeElement root) {
     final body = _Body(sidebar);
     body.build(root, _body);
@@ -59,6 +96,10 @@ class _Body {
   final _names = <NativeElement, List<String>>{};
   final _resetters = <void Function()>[];
   late final NativeElement _event;
+  late final NativeElement _header;
+  late final NativeElement _heading;
+  late final NativeElement _naming;
+  final _rowLabels = <NativeElement>[];
   final _pages = <NativeElement>[];
   String _selectedView = 'NSButton';
   late final ControlElement<String> _symbol;
@@ -75,7 +116,7 @@ class _Body {
       ..setPadding(.vertical, 22)
       ..gap = 18;
 
-    final header = root.row(gap: 12);
+    final header = _header = root.row(gap: 12);
     final badge = header.container()..decorate(.accentBackground);
     badge.style
       ..width = 44
@@ -83,14 +124,14 @@ class _Body {
       ..alignItems = .center
       ..justifyContent = .center;
     badge.control(const SymbolImage('square.grid.2x2.fill'));
-    final title = header.container()..expand();
+    final title = _heading = header.container()..expand();
     _title = title.label('Controls', fontSize: 23)..decorate(.heading);
     _subtitle = title.label('Selection, values and feedback', fontSize: 13)..decorate(.secondary);
-    final naming = header.row(gap: 8)..expand();
+    final naming = _naming = header.row(gap: 8)..expand();
     naming.style.justifyContent = .flexEnd;
     naming.label('Names', fontSize: 12).decorate(.secondary);
     final names = naming.control(
-      SegmentedControl(['Dart', 'AppKit', 'UIKit'], onChanged: _rename),
+      SegmentedControl(['Dart', 'AppKit', 'UIKit', if (_web) 'DOM'], onChanged: _rename),
       key: 'names',
     );
 
@@ -126,6 +167,7 @@ class _Body {
     _event = live.label('Drag the slider or choose a symbol to try a callback.', fontSize: 13)
       ..decorate(.secondary)
       ..expand();
+    if (_web) markStatus(_event.view);
     _ready = true;
     final resetButton = footer.button(
       'Reset all',
@@ -270,12 +312,43 @@ class _Body {
     panel.label('Each tab keeps its own note.', fontSize: 12).decorate(.secondary);
   }
 
+  String _domName(String name) => switch (name) {
+    'SegmentedControl' || 'TabBar' || 'PageControl' || 'Stepper' || 'Rating' => 'button group',
+    'Picker' || 'MenuButton' || 'ListBox' => 'select',
+    'NavigationBar' => 'nav',
+    'RadioGroup' => 'input · radio',
+    'ColorWell' => 'input · color',
+    'DatePicker' => 'input · date',
+    'TimePicker' => 'input · time',
+    'DateTimePicker' => 'input · datetime-local',
+    'Calendar' => 'button grid',
+    'Slider' || 'DiscreteSlider' => 'input · range',
+    'LevelIndicator' => 'meter',
+    'Toggle' || 'Checkbox' => 'input · checkbox',
+    'SymbolImage' => 'svg',
+    'ProgressBar' => 'progress',
+    'ActivityIndicator' || 'SelectableText' => 'span',
+    'ComboBox' => 'input + datalist',
+    'TextArea' => 'textarea',
+    'EmailField' => 'input · email',
+    'SecureField' => 'input · password',
+    'PhoneField' => 'input · tel',
+    'UrlField' => 'input · url',
+    'SearchField' => 'input · search',
+    _ => name.contains('Button') ? 'button' : 'input · text',
+  };
+
   void _rename(int index) {
     for (final entry in _names.entries) {
-      entry.key.text = entry.value[index];
+      entry.key.text = index == 3 ? _domName(entry.value.first) : entry.value[index];
     }
     _show(
-      ['Shared Dart names', 'AppKit class names', 'UIKit names  ·  This window uses AppKit'][index],
+      [
+        'Shared Dart names',
+        'AppKit class names',
+        'UIKit class names',
+        'Browser DOM elements',
+      ][index],
     );
   }
 
@@ -507,8 +580,10 @@ class _Body {
     final element = row.control(spec, key: key ?? spec.runtimeType.toString());
     if (expand) {
       row.children.first.style.flexGrow = 0;
+      if (_web) row.children.first.style.maxWidthPercent = 46;
       element.expand();
     }
+    if (_web && spec is DateTimePicker) element.style.flexShrink = 1;
     _resetters.add(() => element.value = spec.initial);
     return element;
   }
@@ -538,7 +613,7 @@ class _Body {
     final panel = column.container()..decorate(.panel);
     panel.style
       ..flexGrow = 1
-      ..setPadding(.horizontal, 16)
+      ..setPadding(.horizontal, _web ? 18 : 16)
       ..setPadding(.vertical, 4);
     return panel;
   }
@@ -552,6 +627,8 @@ class _Body {
     row.style.justifyContent = .flexEnd;
     final label = row.label(name, fontSize: 13);
     _names[label] = [name, mac, ios];
+    _rowLabels.add(label);
+    if (_web) label.style.flexShrink = 1;
     label.style
       ..minWidth = 150
       ..flexGrow = 1;

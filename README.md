@@ -1,8 +1,27 @@
 # Native UI for Dart
 
-Build a tree of AppKit or UIKit controls in Dart. [Yoga](https://github.com/hippolabs-org/dart-yoga)
-lays out each view in logical points. The operating system draws the controls,
-measures their content and handles input.
+Build a tree of AppKit, UIKit or browser DOM controls in Dart. [Yoga](https://github.com/hippolabs-org/dart-yoga)
+lays out each view in logical points. The platform renders controls and handles input.
+
+## Try the same gallery in a browser
+
+From the repository root with Dart 3.13+ and Python 3 installed, run
+
+```sh
+dart pub get
+tool/run_web.sh
+```
+
+Open [localhost:8080](http://127.0.0.1:8080/). Use `PORT=8473 tool/run_web.sh`
+to change the port. The [web entry point](packages/native_ui_zero/example/web.dart)
+uses the same [gallery](packages/native_ui_zero/example/gallery.dart), controls,
+callbacks and samples as the Zero app. Select **DOM** under **Names** to inspect
+the HTML equivalents. Yoga lays out the tree in the browser. The gallery stacks
+the panels on narrow screens and keeps edits across resizes.
+
+Run `tool/build_web.sh` to build static files in `build/gallery` without
+starting a server. Rebuild and refresh after source edits. The web target
+uses Dart compiled to JavaScript and Yoga's bundled web module.
 
 ## Try it on macOS
 
@@ -51,6 +70,7 @@ tools for compilation. It leaves the installed SDK unchanged.
 | --- | --- |
 | [native_ui_appkit](packages/native_ui_appkit) | macOS views, buttons, labels, windows and raw AppKit bindings |
 | [native_ui_uikit](packages/native_ui_uikit) | iOS views, buttons, labels and raw UIKit bindings in an existing host |
+| [native_ui_web](packages/native_ui_web) | Standalone DOM controls, including typed inputs, lists and buttons |
 | [native_ui_core](packages/native_ui_core) | The `NativePlatform` and `NativeView` contracts and shared Apple view ownership |
 | [native_ui](packages/native_ui) | Runtime backend selection, a retained tree and Yoga layout |
 | [native_ui_zero](packages/native_ui_zero) | A single-window Flutter Zero host for macOS that re-exports `native_ui` |
@@ -68,9 +88,35 @@ dependencies:
       path: packages/native_ui_zero
 ```
 
-The platform packages depend on the small shared core. Either can be used
-without the other backend, Yoga or Zero. When you depend on `native_ui`, the
+The platform packages depend on the small shared core. Each can be used
+without the other backends, Yoga or Zero. When you depend on `native_ui`, the
 native build hooks compile only the bridge for the target OS.
+
+## Mount in an existing web page
+
+Give the host element a CSS width and height. In a browser entry point use
+
+```dart
+import 'package:native_ui/web.dart';
+import 'package:web/web.dart' as dom;
+
+Future<void> main() async {
+  final host = await WebHost.mount(
+    dom.document.getElementById('app') as dom.HTMLElement,
+    build: (root) {
+      root.style..gap = 12..setPadding(.all, 16);
+      final bar = root.control(ProgressBar());
+      root.control(Slider(onChanged: (value) => bar.value = value));
+    },
+  );
+  // Keep host and call host.dispose() when removing this part of the page.
+}
+```
+
+`WebHost` initializes Yoga, mounts DOM elements and tracks the host with
+a ResizeObserver. `NativeElement.root()` picks the web backend automatically.
+Browser builds exclude the Apple FFI imports. See [native_ui_web](packages/native_ui_web)
+for standalone DOM usage and browser-specific behavior.
 
 ## Build a window
 
@@ -244,7 +290,7 @@ C functions, globals and declarations unsupported by ffigen are outside this
 coverage. Check availability before using newer methods. See
 [SDK generation](tool/README.md) for regeneration and verification.
 
-## Embed in an existing application
+## Embed in an existing Apple application
 
 Run on the platform main thread. A plain Dart CLI isolate cannot own native
 controls. In your host, await `Yoga.initialize()`, create a `NativeElement.root()`,
@@ -265,9 +311,12 @@ the host. The iOS app supplies its own window and view controller.
 ## Verify
 
 ```sh
-dart format --output=none --set-exit-if-changed packages/native_ui{,_core,_appkit,_uikit,_zero}
+dart format --output=none --set-exit-if-changed packages/native_ui{,_core,_appkit,_uikit,_web,_zero}
 dart analyze
 dart test
+(cd packages/native_ui_web && dart test -p chrome test/dom_test.dart)
+(cd packages/native_ui && dart test -p chrome test/web_host_test.dart)
+(cd packages/native_ui_zero && dart test -p chrome test/web_gallery_test.dart)
 tool/test_uikit.sh
 tool/test_tracking.sh
 python3 tool/test_hot_reload.py

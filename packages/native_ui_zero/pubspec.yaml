@@ -11,3 +11,6 @@ dependencies:
     path: ../native_ui
   native_ui_appkit:
     path: ../native_ui_appkit
+dev_dependencies:
+  test: ^1.31.0
+  web: ^1.1.1

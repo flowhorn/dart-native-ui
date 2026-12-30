@@ -1,0 +1,56 @@
+html {font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;
+  color:#17233a;background:#f6f8fc;--nui-accent:#2869ea}
+body {margin:0;display:grid;grid-template-columns:224px minmax(0,1fr)}
+aside {box-sizing:border-box;position:sticky;top:0;height:100dvh;background:#fff;
+  padding:30px 16px 22px;display:flex;flex-direction:column;border-right:1px solid #e1e6ef}
+.brand {display:flex;align-items:center;gap:11px;padding-left:12px;font-size:20px;
+  font-weight:680;letter-spacing:-.7px}
+.brand svg {width:34px;height:34px}
+.caption {margin:40px 14px 13px;color:#77859d;font-size:11px;letter-spacing:1.35px;
+  font-weight:650;text-transform:uppercase}
+#pages {min-height:0;overflow:auto}
+.runtime {margin-top:auto;border-top:1px solid #e5e9f1;display:flex;align-items:center;gap:12px;
+  padding:20px 14px 0;color:#586984;font-size:13px;font-weight:600}
+.runtime span span {display:block;font-weight:400;font-size:12px;color:#76839b}
+main {height:100dvh;max-height:970px;width:100%;max-width:1320px;margin:0 auto}
+#loading {margin:40px;color:#69758a}
+.gallery-panel {background:#fff;box-shadow:0 2px 6px #26395a05,0 1px 2px #26395a05,inset 0 0 0 1px #dfe5ef;
+  border-radius:15px}
+.gallery-separator {background:#edf0f5}
+#gallery .gallery-heading {font-weight:640;letter-spacing:-.28px}
+.gallery-heading[aria-level="1"] {font-weight:700;letter-spacing:-.8px}
+.gallery-accentBackground {background:#e2ebff;border-radius:13px}
+#gallery .gallery-secondary {color:#687791}
+#gallery .gallery-number {color:#4d5d76;font-variant-numeric:tabular-nums}
+.gallery-panel .nui-label:not(.gallery-secondary,.gallery-number,.gallery-heading) {
+  font-weight:500; color:#2f3c53}
+#gallery .nui-glass:not(button) {background:#eaf1ff;box-shadow:inset 0 0 0 1px #dbe7fd}
+#gallery .nui-glass .gallery-secondary {color:#355386}
+#gallery button.gallery-glass {background:#fff}
+#gallery .nui-label {text-overflow:ellipsis}
+#gallery .nui-glass .nui-label {display:block;line-height:19px}
+#gallery .nui-selectable {font-family:ui-monospace,Menlo,monospace;font-size:12px}
+#gallery .gallery-panel .nui-selectable {overflow-x:auto;text-overflow:clip}
+#gallery .nui-list option:checked {background:#e5eeff;color:#215acb}
+@media (max-width:1080px) {
+  body {display:block}
+  aside {height:auto;padding:14px 18px 10px;z-index:5;gap:14px;border:0;border-bottom:1px solid #e1e6ef}
+  .brand {padding-left:0;font-size:18px}
+  .brand svg {width:28px;height:28px}
+  .caption {display:none}
+  .runtime {position:absolute;top:18px;right:20px;gap:6px;border:0;padding:0}
+  .runtime span span {display:inline;margin-left:8px}
+  #pages .nui-sidebar {flex-direction:row;gap:2px}
+  #pages .nui-sidebar button {flex:none;gap:7px;padding:10px 12px;font-size:13px}
+  main {height:calc(100dvh - 104px)}
+}
+@media (max-width:579px) {
+  aside {padding:10px 14px;gap:9px}
+  .runtime {top:14px}
+  main .nui-view:is(.nui-segments,.nui-tabs) button {padding:6px 9px}
+  main .gallery-panel .nui-view:is(.nui-segments,.nui-tabs) button {padding:6px 3px}
+  main .gallery-panel .nui-selectable {font-size:12px}
+  #gallery .gallery-panel .nui-label:not(.gallery-heading,.gallery-secondary) {
+    font-size:12px!important;white-space:normal;overflow-wrap:anywhere;line-height:1.3}
+  #gallery .nui-datetime {font-size:12px;padding:4px}
+}

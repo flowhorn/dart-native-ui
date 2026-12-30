@@ -29,3 +29,7 @@ Use `root.control(Slider(value: 0.4))` to create a typed control.
 The returned element exposes its native `value`. For platform-specific
 classes use the optional SDK packages and `root.mount(kit.view(view))`.
 See [shared and native examples](../../README.md#use-shared-controls).
+
+For a browser target, import `package:native_ui/web.dart` and use
+`WebHost.mount(element, build: build)` to initialize Yoga and track a DOM
+host's size. See [the web backend](../native_ui_web) for more examples.
