@@ -105,3 +105,9 @@ external void style(Handle view, int role);
 
 @Native<Void Function(Handle, Double, Double)>(symbol: 'nui_appkit_min_size')
 external void minimumSize(Handle window, double width, double height);
+
+@Native<Handle Function(Handle)>(symbol: 'nui_appkit_editing_view')
+external Handle editingView(Handle window);
+
+@Native<Void Function(Handle, Handle, Handle, Handle)>(symbol: 'nui_appkit_replace_root')
+external void replaceRoot(Handle window, Handle previous, Handle next, Handle focus);

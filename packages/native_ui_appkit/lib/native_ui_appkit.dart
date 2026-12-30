@@ -96,6 +96,15 @@ final class AppKitWindow {
     }
   }
 
+  /// Borrowed handle of the text input currently being edited, or nullptr.
+  Handle get editingView => _window == nullptr ? nullptr : ffi.editingView(_window);
+
+  /// Replace the borrowed content without disturbing the window or sidebar.
+  void replaceRoot(AppleView previous, AppleView next, {AppleView? focus}) {
+    if (_window == nullptr) throw StateError('Window disposed');
+    ffi.replaceRoot(_window, previous.handle, next.handle, focus?.handle ?? nullptr);
+  }
+
   void setMinimumSize(double width, double height) {
     _checkSize(width, height);
     if (_window == nullptr) throw StateError('Window disposed');

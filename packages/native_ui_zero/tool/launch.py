@@ -9,6 +9,7 @@ import sys
 import tempfile
 
 from runtime import prepare
+from debug import run_debug
 
 
 def stage_assets(manifest, frameworks, output):
@@ -27,7 +28,7 @@ def stage_assets(manifest, frameworks, output):
     output.write_text(json.dumps(data))
 
 
-def package(entry, config, manifest, directory, runtime):
+def package(entry, config, manifest, directory, runtime, debug):
     contents = directory / 'NativeUI.app/Contents'
     frameworks = contents / 'Frameworks'
     resources = contents / 'Resources'
@@ -44,21 +45,27 @@ def package(entry, config, manifest, directory, runtime):
     shutil.copyfile(runtime / 'sky_engine/LICENSE', resources / 'Engine-LICENSE')
     assets = directory / 'assets.json'
     stage_assets(manifest, frameworks, assets)
-    kernel = directory / 'app.dill'
-    assembly = directory / 'app.S'
-    print(f'Building {entry.name} for Flutter Zero…', flush=True)
-    subprocess.run([
-        runtime / 'dartaotruntime', runtime / 'gen_kernel_aot.dart.snapshot',
-        f'--platform={runtime}/flutter_patched_sdk_product/platform_strong.dill',
-        '--target=flutter', '--target-os=macos', '--aot', '-Ddart.vm.product=true',
-        f'--packages={config}', f'--native-assets={assets}', '-o', kernel, entry,
-    ], check=True)
-    subprocess.run([runtime / 'gen_snapshot', '--snapshot_kind=app-aot-assembly',
-                    f'--assembly={assembly}', kernel], check=True)
+    sources = []
+    if debug:
+        for name in ('isolate_snapshot.bin', 'vm_isolate_snapshot.bin'):
+            shutil.copyfile(runtime / name, resources / 'flutter_assets' / name)
+    else:
+        kernel = directory / 'app.dill'
+        assembly = directory / 'app.S'
+        print(f'Building {entry.name} for Flutter Zero…', flush=True)
+        subprocess.run([
+            runtime / 'dartaotruntime', runtime / 'gen_kernel_aot.dart.snapshot',
+            f'--platform={runtime}/flutter_patched_sdk_product/platform_strong.dill',
+            '--target=flutter', '--target-os=macos', '--aot', '-Ddart.vm.product=true',
+            f'--packages={config}', f'--native-assets={assets}', '-o', kernel, entry,
+        ], check=True)
+        subprocess.run([runtime / 'gen_snapshot', '--snapshot_kind=app-aot-assembly',
+                        f'--assembly={assembly}', kernel], check=True)
+        sources.append(assembly)
     subprocess.run([
         'xcrun', 'clang', '-arch', 'arm64', '-fobjc-arc', '-mmacosx-version-min=14.0',
-        '-O2', f'-F{frameworks}', Path(__file__).with_name('host.m'), assembly,
-        '-Wl,-exported_symbol,_kDart*', '-Wl,-exported_symbol,_NativeUIFinish',
+        '-O2', f'-F{frameworks}', Path(__file__).with_name('host.m'), *sources,
+        *([] if debug else ['-Wl,-exported_symbol,_kDart*']), '-Wl,-exported_symbol,_NativeUIFinish',
         '-Wl,-rpath,@executable_path/../Frameworks',
         '-framework', 'AppKit', '-framework', 'FlutterMacOS', '-o', binary,
     ], check=True)
@@ -68,12 +75,15 @@ def package(entry, config, manifest, directory, runtime):
 if __name__ == '__main__':
     if platform.system() != 'Darwin' or platform.machine() != 'arm64':
         raise SystemExit('Flutter Zero host requires an Apple Silicon Mac.')
-    entry, config, manifest = map(Path, sys.argv[1:])
+    entry, config, manifest = map(Path, sys.argv[1:4])
+    debug = '--debug' in sys.argv[4:]
     cache = config.parent / 'native_ui_zero'
     try:
-        runtime = prepare(cache)
+        runtime = prepare(cache, debug)
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
-            binary = package(entry, config, manifest, Path(tmp), runtime)
+            binary = package(entry, config, manifest, Path(tmp), runtime, debug)
+            if debug:
+                sys.exit(run_debug(binary, entry, config, runtime, Path(tmp)))
             sys.exit(subprocess.call([binary]))
     except subprocess.CalledProcessError as error:
         sys.exit(error.returncode)

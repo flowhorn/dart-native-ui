@@ -20,7 +20,16 @@ final class _Control implements NativeView {
   void dispose() => releases++;
 }
 
-class _Backend implements NativePlatform {
+final class _Value<T> extends _Control implements ControlView<T> {
+  _Value(this.value) : super('');
+  @override
+  T value;
+}
+
+class _Backend implements ControlPlatform {
+  @override
+  ControlView<T> control<T>(Control<T> spec) => _Value<T>(spec.initial);
+
   @override
   NativeView container() => _Control('');
   @override
@@ -73,5 +82,44 @@ void main() {
   test('rejects invalid host dimensions before crossing FFI', () {
     expect(() => root.layout(width: double.nan, height: 10), throwsArgumentError);
     expect(() => root.layout(width: 10, height: -1), throwsArgumentError);
+  });
+
+  test('rebuild restores compatible keyed edits across structural changes', () {
+    root.control(const TextField(), key: 'name').value = 'Ada';
+    root.control(const TextField(), key: 'default');
+    root.control(const SecureField(), key: 'secret').value = 'hidden';
+    root.control(Slider(max: 10), key: 'range').value = 8;
+    root.layout(width: 240, height: 100);
+    final next = root.rebuilt((root) {
+      root.control(Slider(), key: 'range');
+      root.control(const TextField(), key: 'secret');
+      root.control(const TextField(value: 'new'), key: 'default');
+      root.container().control(const TextField(), key: 'name');
+    });
+    addTearDown(next.dispose);
+    expect(next.keyedControls['name']!.value, 'Ada');
+    expect(next.keyedControls['default']!.value, 'new');
+    expect(next.keyedControls['secret']!.value, '');
+    expect(next.keyedControls['range']!.value, 0);
+    expect(next.frame, root.frame);
+    expect(root.isDisposed, isFalse);
+  });
+
+  test('a failed replacement frees only the new tree and keys can be reused', () {
+    final original = root.control(const TextField(), key: 'k');
+    late NativeElement failed;
+    expect(
+      () => root.rebuilt((replacement) {
+        failed = replacement;
+        replacement.control(const TextField(), key: 'k');
+        replacement.container().control(const TextField(), key: 'k');
+      }),
+      throwsStateError,
+    );
+    expect(failed.isDisposed, isTrue);
+    expect(original.isDisposed, isFalse);
+    original.dispose();
+    expect(root.keyedControls, isEmpty);
+    root.control(const TextField(), key: 'k');
   });
 }

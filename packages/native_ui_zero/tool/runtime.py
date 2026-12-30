@@ -18,6 +18,15 @@ ARCHIVES = {
     'sky_engine.zip':
         '7af6f31a1ba399293786d11284dcaf0d2e400463fbe7e8e048dcb3c8c51bbd03',
 }
+DEBUG_ARCHIVES = {
+    'darwin-x64/FlutterMacOS.framework.zip':
+        '9109575227478b6c652163b848f1b42ccded51c13a66a6402de6091ec89991ff',
+    'darwin-arm64/artifacts.zip':
+        '4e997148e91f7a472bf48cfc4f7f1c7850d3eec92655fdb4a644f01f0ac0e5cf',
+    'flutter_patched_sdk.zip':
+        '7c6f5d3ad37e6fcf92a78a12db8ea1bb7c3b419b1cc7bcaec2dd2551c7776d8e',
+    'sky_engine.zip': ARCHIVES['sky_engine.zip'],
+}
 # Deflated entries in this revision's SDK zip. Avoid downloading the whole SDK.
 MEMBERS = {
     'dartaotruntime': ('2970-2109199',
@@ -37,8 +46,8 @@ def download(path, checksum, span=None):
     return data
 
 
-def prepare(cache):
-    target = cache / ENGINE
+def prepare(cache, debug=False):
+    target = cache / (ENGINE + '-debug' if debug else ENGINE)
     if target.is_dir():
         return target
     print('Downloading Flutter Zero for macOS arm64…', flush=True)
@@ -47,7 +56,7 @@ def prepare(cache):
         folder = Path(tmp)
         stage = folder / 'runtime'
         stage.mkdir()
-        for path, digest in ARCHIVES.items():
+        for path, digest in (DEBUG_ARCHIVES if debug else ARCHIVES).items():
             archive = folder / 'download.zip'
             archive.write_bytes(download(path, digest))
             if path.endswith('.framework.zip'):
@@ -59,6 +68,8 @@ def prepare(cache):
                 files = ['sky_engine/LICENSE'] if path == 'sky_engine.zip' else []
                 subprocess.run(['unzip', '-oq', archive, *files, '-d', stage], check=True)
         for name, (span, digest) in MEMBERS.items():
+            if debug and name != 'dartaotruntime':
+                continue
             data = download('dart-sdk-darwin-arm64.zip', digest, span)
             (stage / name).write_bytes(zlib.decompress(data, -15))
         (stage / 'dartaotruntime').chmod(0o755)

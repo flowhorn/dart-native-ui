@@ -246,3 +246,28 @@ void nui_appkit_style(NSView *view, NSInteger role) {
     if (role == 5) label.font = [NSFont monospacedDigitSystemFontOfSize:size weight:NSFontWeightMedium];
   }
 }
+
+// A field editor belongs to the window. Its delegate identifies the keyed
+// control. A multiline text view lives inside its own scroll view.
+void *nui_appkit_editing_view(NUIWindow *window) {
+  NSTextView *editor = (NSTextView *)window.firstResponder;
+  if (![editor isKindOfClass:NSTextView.class]) return NULL;
+  return (__bridge void *)(editor.isFieldEditor ? (id)editor.delegate : editor.enclosingScrollView);
+}
+
+// Keep the window, toolbar, split position and sidebar alive across Dart builds.
+void nui_appkit_replace_root(NUIWindow *window, NSView *previous, NSView *next, NSView *focus) {
+  NSTextView *editor = (NSTextView *)window.firstResponder;
+  NSRange range = focus && [editor isKindOfClass:NSTextView.class] ? editor.selectedRange : NSMakeRange(0, 0);
+  if (window.detail) [window.detail replaceSubview:previous with:next];
+  else window.contentView = next;
+  if (!focus || focus.hiddenOrHasHiddenAncestor) return;
+  if ([focus isKindOfClass:NSScrollView.class]) focus = ((NSScrollView *)focus).documentView;
+  if (![window makeFirstResponder:focus]) return;
+  editor = (NSTextView *)window.firstResponder;
+  if (![editor isKindOfClass:NSTextView.class]) return;
+  range.location = MIN(range.location, editor.string.length);
+  range.length = MIN(range.length, editor.string.length - range.location);
+  editor.selectedRange = range;
+  [editor scrollRangeToVisible:range];
+}

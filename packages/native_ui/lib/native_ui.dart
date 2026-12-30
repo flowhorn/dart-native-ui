@@ -81,11 +81,60 @@ final class NativeElement {
   /// to this tree. Use an explicit width/height for views without intrinsic size.
   NativeElement mount(NativeView view) => _add(() => view);
 
-  ControlElement<T> control<T>(Control<T> spec) {
+  NativeElement get _root => _parent?._root ?? this;
+  Map<String, ControlElement<Object?>>? _restoring;
+
+  late final _keyed = <String, ControlElement<Object?>>{};
+
+  /// Keyed controls in this tree, indexed by their window-wide key.
+  Map<String, ControlElement<Object?>> get keyedControls => UnmodifiableMapView(_root._keyed);
+
+  /// Build a detached replacement at the same size, carrying over the values
+  /// of controls with stable, unique keys. The caller still owns both trees.
+  NativeElement rebuilt(void Function(NativeElement root) build) {
+    _checkLive();
+    if (_parent != null) throw StateError('Rebuild must start at the root');
+    final previous = Map.of(_keyed);
+    final next = NativeElement.root(platform: _platform).._restoring = previous;
+    try {
+      build(next);
+      final size = _viewport;
+      if (size != null) next.layout(width: size.width, height: size.height);
+      return next;
+    } catch (_) {
+      next.dispose();
+      rethrow;
+    } finally {
+      next._restoring = null;
+    }
+  }
+
+  /// A stable [key] preserves edits across [rebuilt] without firing callbacks.
+  ControlElement<T> control<T>(Control<T> spec, {String? key}) {
     _checkContainer();
     final backend = _platform;
     if (backend is! ControlPlatform) throw UnsupportedError('Host has no control catalog');
-    return _attach(ControlElement<T>._(backend, backend.control(spec), this));
+    final root = _root;
+    if (key != null && root._keyed.containsKey(key)) {
+      throw StateError('Duplicate control key: $key');
+    }
+    final element = _attach(ControlElement<T>._(backend, backend.control(spec), this, spec, key));
+    if (key == null) return element;
+    root._keyed[key] = element;
+    final previous = root._restoring?.remove(key);
+    if (previous is ControlElement<T> && previous.spec.runtimeType == spec.runtimeType) {
+      final value = previous.value;
+      if (value != previous.spec.initial) {
+        try {
+          spec.validate(value);
+        } on RangeError {
+          // A changed range or shorter list may invalidate an old selection.
+          return element;
+        }
+        element.value = value;
+      }
+    }
+    return element;
   }
 
   void _checkContainer() {
@@ -169,9 +218,23 @@ final class NativeElement {
 }
 
 final class ControlElement<T> extends NativeElement {
-  ControlElement._(NativePlatform platform, this.controlView, NativeElement parent)
-    : super._(platform, controlView, parent, leaf: true);
+  ControlElement._(
+    NativePlatform platform,
+    this.controlView,
+    NativeElement parent,
+    this.spec,
+    this.key,
+  ) : super._(platform, controlView, parent, leaf: true);
 
+  final Control<T> spec;
+
+  @override
+  void dispose() {
+    if (!isDisposed && key != null) _root._keyed.remove(key);
+    super.dispose();
+  }
+
+  final String? key;
   final ControlView<T> controlView;
   T get value => controlView.value;
   set value(T next) {
