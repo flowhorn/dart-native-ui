@@ -23,6 +23,36 @@ class TestRenderer extends ui.FlutterRenderer {
 }
 
 void main() {
+  testWidgets('nested builder restores keyed edits after the old tree is disposed', (tester) async {
+    late ui.ControlElement<bool> toggle;
+    void build(ui.NativeElement root) {
+      final group = root.container()..style.height = 100;
+      group.layoutBuilder((context, constraints) {
+        context.container(
+          build: (child) {
+            toggle = child.control(const ui.Toggle(), key: 'nested');
+          },
+        );
+      });
+    }
+
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: ui.NativeUiHost(renderer: const TestRenderer('Nested', 35), build: build),
+      ),
+    );
+    await tester.tap(find.text('Nested false'));
+    await tester.pump();
+    final old = toggle;
+    final reload = tester.binding.reassembleApplication();
+    await tester.pump();
+    await reload;
+    expect(old.isDisposed, isTrue);
+    expect(toggle.value, isTrue);
+    expect(find.text('Nested true'), findsOneWidget);
+  });
+
   testWidgets('a renderer swap keeps the tree, remeasures and forwards edits once', (tester) async {
     late ui.NativeElement tree;
     late ui.ControlElement<bool> toggle;

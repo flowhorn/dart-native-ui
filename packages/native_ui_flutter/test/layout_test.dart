@@ -104,6 +104,89 @@ void main() {
     expect(label.frame.width, 200);
   });
 
+  testWidgets('responsive layout reuses controls and only rebuilds changed branches', (
+    tester,
+  ) async {
+    final built = <ui.FlutterNode>[];
+    final renderer = _Renderer(built.add);
+    var created = 0;
+    late ui.NativeElement tree, panel, first, last;
+    void build(ui.NativeElement root) {
+      tree = root;
+      root.layoutBuilder((context, constraints) {
+        panel = context.container(
+          build: (group) {
+            created++;
+            first = group.label('First')..style.width = 70;
+            last = group.label('Last')..style.width = 80;
+          },
+        );
+        panel.style
+          ..height = 80
+          ..gap = 8
+          ..alignItems = .flexStart
+          ..flexDirection = constraints.maxWidth < 350 ? .column : .row;
+      });
+    }
+
+    await tester.pumpWidget(_host(build, renderer: renderer));
+    expect(last.frame.top, greaterThan(0));
+    first.text = 'Edited';
+    await tester.pump();
+    built.clear();
+    await tester.pumpWidget(_host(build, width: 330, renderer: renderer));
+    expect(built, isEmpty);
+    await tester.pumpWidget(_host(build, width: 400, renderer: renderer));
+    expect(last.frame.left, 78);
+    expect(built, [tree.view, panel.view]);
+    expect(created, 1);
+    expect(find.text('Edited'), findsOneWidget);
+    expect(tree.children, [panel]);
+  });
+
+  testWidgets('nested layout reads local bounds and Flutter inherited widgets', (tester) async {
+    late ui.NativeElement child;
+    late double width;
+    void build(ui.NativeElement root) {
+      final group = root.container();
+      group.style
+        ..widthPercent = 50
+        ..height = 60;
+      child = group.label('Local')..style.height = 20;
+      group.layoutBuilder((context, constraints) {
+        width = constraints.maxWidth;
+        final scale = MediaQuery.textScalerOf(context.flutterContext).scale(1);
+        context.style.setPadding(.left, (width < 175 ? 10 : 20) * scale);
+      });
+    }
+
+    await tester.pumpWidget(_host(build));
+    expect(width, 150);
+    expect(child.frame.left, 10);
+    await tester.pumpWidget(_host(build, width: 400));
+    expect(width, 200);
+    expect(child.frame.left, 20);
+    await tester.pumpWidget(_host(build, width: 400, scale: 2));
+    expect(child.frame.left, 40);
+  });
+
+  testWidgets('responsive minimum height follows the viewport and resets', (tester) async {
+    late ui.NativeElement tree;
+    void build(ui.NativeElement root) {
+      tree = root;
+      root.layoutBuilder((context, constraints) {
+        if (constraints.maxWidth < 350) context.minHeight = 500;
+      });
+    }
+
+    await tester.pumpWidget(_host(build));
+    expect(tree.frame.height, 500);
+    expect(find.byType(SingleChildScrollView), findsOneWidget);
+    await tester.pumpWidget(_host(build, width: 400));
+    expect(tree.frame.height, 200);
+    expect(find.byType(SingleChildScrollView), findsNothing);
+  });
+
   testWidgets('a label edit only rebuilds the edited leaf', (tester) async {
     late ui.NativeElement label;
     final built = <ui.FlutterNode>[];

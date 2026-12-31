@@ -19,7 +19,7 @@ void main() {
     dom.document.body!.appendChild(mount);
     addTearDown(() => mount.remove());
     final gallery = Gallery();
-    final host = await WebHost.mount(mount, build: gallery.build, layout: gallery.layout);
+    final host = await WebHost.mount(mount, build: gallery.build);
     addTearDown(host.dispose);
     final reset = mount.querySelector('.gallery-glass')! as dom.HTMLButtonElement;
     final search =
@@ -61,7 +61,7 @@ void main() {
     dom.document.body!.appendChild(mount);
     addTearDown(() => mount.remove());
     final gallery = Gallery();
-    final host = await WebHost.mount(mount, build: gallery.build, layout: gallery.layout);
+    final host = await WebHost.mount(mount, build: gallery.build);
     addTearDown(host.dispose);
     final sidebar = (host.root.platform as WebPlatform).control(gallery.sidebar);
     addTearDown(sidebar.dispose);

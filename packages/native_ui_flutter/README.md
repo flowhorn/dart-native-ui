@@ -42,9 +42,8 @@ void buildSettings(ui.NativeElement root) {
 ```
 
 Place the host in a bounded region such as an `Expanded` or `SizedBox`.
-It follows its constraints and can scroll a taller tree
-when a custom `layout` callback sets the content height. Keep a stable
-named builder. Flutter hot reload and builder replacement rebuild the tree
+It follows its constraints and scrolls a taller tree when the root
+responsive builder sets `context.minHeight`. Keep a stable named builder. Flutter hot reload and builder replacement rebuild the tree
 and restore edited values with compatible keys. Keep other state outside
 the builder. Widget-local state such as focus can reset during a rebuild.
 
@@ -59,10 +58,13 @@ Yoga, its native build hooks or a browser module. Use
   Without a growing sibling, shrinking children use loose `Flexible` widgets.
   Flutter distributes these slots by weight. A wrapped child uses its
   basis as a preferred size and `Wrap` packs runs without flexing them.
-- On resize, the default host reuses widgets while Flutter lays them out
-  at the new size. Percentage-based styles still resolve against the new
-  constraints. A custom `layout` callback may change the tree on each resize,
-  so the host rebuilds its content after that callback.
+- Use [responsive builders](../native_ui_core/README.md#responsive-builders)
+  on the root or a nested container. Flutter supplies local constraints
+  through `LayoutBuilder`. Read `context.flutterContext` inside a builder for
+  inherited dependencies such as `MediaQuery.textScalerOf(context.flutterContext)`.
+- On resize, Flutter keeps unchanged branches and resolves percentage sizes
+  against the new constraints. The optional legacy `NativeUiHost.layout`
+  callback still rebuilds all content because it can arbitrarily modify the tree.
 - Dimensions and percentages resolve against bounded parent constraints,
   inside padding. An unbounded axis leaves percentage sizes to the widget.
   A child's size is ultimately constrained by its Flutter parent.

@@ -44,7 +44,8 @@ class RetainedPage {
   late NativeElement _body, _status;
   late ControlElement<double> _slider, _meter;
 
-  void build(NativeElement root) {
+  void build(NativeElement root, {bool responsive = true}) {
+    if (responsive) root.layoutBuilder((_, bounds) => configure(bounds.maxWidth));
     root.style
       ..setPadding(.all, 24)
       ..gap = 16;
@@ -95,11 +96,6 @@ class RetainedPage {
     _body.style
       ..flexDirection = width < ControlsPage.breakpoint ? .column : .row
       ..height = ControlsPage.bodyHeight(width);
-  }
-
-  void layout(NativeElement root, double width, double height) {
-    configure(width);
-    root.layout(width: width, height: height);
   }
 
   void update(bool high, {required bool status}) {

@@ -397,6 +397,31 @@ the host. The iOS app supplies its own window and view controller.
 - Detach and dispose the root when the host closes. Each element owns its
   children. Use the element API to change the tree and manage its lifetime.
 
+## Responsive layout
+
+Register a builder once on the root or a nested container. The host supplies
+the available space on resize. Keep the controls and adjust their styles.
+
+```dart
+void build(NativeElement root) {
+  root.layoutBuilder((context, constraints) {
+    final panel = context.container(build: (panel) {
+      panel.label('Notifications');
+      panel.control(const Toggle(), key: 'notifications');
+    });
+    panel.style
+      ..gap = 12
+      ..flexDirection = constraints.maxWidth < 480 ? .column : .row;
+  });
+}
+```
+
+The [shared gallery](packages/native_ui_gallery/lib/src/gallery.dart) applies
+the same API to existing panels. Flutter uses its own `LayoutBuilder` and
+keeps unchanged widgets. Apple and browser hosts resolve styles with Yoga.
+See the [layout contract](packages/native_ui_core/README.md#responsive-builders)
+for local bounds and scrolling.
+
 ## Compare performance
 
 Run `tool/eval.sh flutter` or `tool/eval.sh appkit` for direct and Native UI

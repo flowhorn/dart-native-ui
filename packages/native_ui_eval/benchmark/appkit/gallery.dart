@@ -41,7 +41,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) {
         }
         switch (action) {
           case GalleryOp.mount || GalleryOp.resize || GalleryOp.stack:
-            page.layout(tree!, w, ControlsPage.height(w));
+            tree!.layout(width: w, height: ControlsPage.height(w));
           case GalleryOp.controls || GalleryOp.update:
             page.update(high, status: action == GalleryOp.update);
         }

@@ -60,14 +60,14 @@ bars. This fixture excludes navigation, hidden pages and gallery decoration.
   the nested native frames, control states and status after every sample.
 - [Direct Flutter](benchmark/flutter/lib/gallery.dart) uses Material widgets,
   `Flex`, `Expanded`, `LayoutBuilder` and value listeners. The retained page
-  uses the gallery’s `MaterialRenderer` with a custom host layout callback.
+  uses the gallery’s `MaterialRenderer` and shared `root.layoutBuilder` API.
   Both versions check the rendered bounds and values of all controls, the
   label count, and the status text and position. The Material environment
   stays mounted outside the timer.
 - Flutter also records `gallery/resize/without-callback` under `diagnostics`.
   It configures the same two-column layout once. Percentage widths still
   resolve on every resize. Compare it with the Native UI side of
-  `gallery/resize` to see the cost of using a custom layout callback.
+  `gallery/resize` to isolate the cost of the responsive builder.
   This diagnostic stays above the breakpoint throughout.
 
 ### Label column

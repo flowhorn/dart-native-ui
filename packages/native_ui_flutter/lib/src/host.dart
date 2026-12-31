@@ -15,12 +15,13 @@ class NativeUiHost extends f.StatefulWidget {
 class _HostState extends f.State<NativeUiHost> {
   late final _platform = widget.renderer.createPlatform().._changed = _changed;
   NativeElement? _root;
-  f.Widget? _content;
   bool _layingOut = false;
   bool _rebuild = false;
 
   void _changed() {
-    if (mounted && !_layingOut) setState(() => _content = null);
+    if (mounted && !_layingOut && _platform._layoutContext == null) {
+      setState(() => _platform._generation++);
+    }
   }
 
   @override
@@ -28,7 +29,7 @@ class _HostState extends f.State<NativeUiHost> {
     super.didUpdateWidget(oldWidget);
     if (widget.renderer != oldWidget.renderer) {
       _platform._renderer = widget.renderer;
-      _content = null;
+      _platform._generation++;
     }
     if (widget.build != oldWidget.build) _rebuild = true;
   }
@@ -59,29 +60,30 @@ class _HostState extends f.State<NativeUiHost> {
       final old = _root;
       if (_rebuild && old != null) {
         _root = old.rebuilt(widget.build);
-        _content = null;
         old.dispose();
       }
       _rebuild = false;
       final root = _root ??= _create();
       final size = bounds.biggest;
+      _platform._layoutContext = context;
       if (widget.layout case final layout?) {
         // Custom callbacks can change the style or structure at any size.
         layout(root, size.width, size.height);
-        _content = null;
+        _platform._generation++;
       } else {
         root.layout(width: size.width, height: size.height);
       }
       final content = f.SizedBox(
         width: root.frame.width,
         height: root.frame.height,
-        child: _content ??= (root.view as FlutterNode)._widget(),
+        child: (root.view as FlutterNode)._widget(),
       );
       if (root.frame.height > size.height) {
         return f.SingleChildScrollView(child: content);
       }
       return content;
     } finally {
+      _platform._layoutContext = null;
       _layingOut = false;
     }
   }

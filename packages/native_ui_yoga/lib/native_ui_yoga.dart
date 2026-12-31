@@ -19,7 +19,7 @@ extension YogaStyles on LayoutStyle {
   YogaNode get yoga => (this as _YogaNode)._generalStyle;
 }
 
-final class _YogaNode implements LayoutNode {
+final class _YogaNode implements LayoutBuilderNode {
   _YogaNode(this.view, this._leaf) {
     node = YogaNode(measure: _leaf ? _measure : null);
   }
@@ -32,6 +32,28 @@ final class _YogaNode implements LayoutNode {
   ViewFrame? _applied;
   ViewSize? _viewport;
   bool _measured = false;
+
+  double Function(LayoutConstraints)? _builder;
+  LayoutConstraints? _lastConstraints;
+  double _minHeight = 0;
+  Set<_YogaNode>? _nested;
+
+  @override
+  void setLayoutBuilder(double Function(LayoutConstraints) resolve) {
+    if (_builder != null) throw StateError('A container already has a layout builder');
+    _builder = resolve;
+    final root = _root;
+    root._canStretch = false;
+    root._viewport = null;
+    if (_parent != null) (root._nested ??= {}).add(this);
+  }
+
+  void _resolve(double width, double height) {
+    final constraints = (maxWidth: width, maxHeight: height);
+    if (_lastConstraints == constraints) return;
+    _minHeight = _builder!(constraints);
+    _lastConstraints = constraints;
+  }
 
   // A column with default stretch, fixed-height leaves and fixed insets can
   // reuse Yoga's vertical geometry when only the viewport width changes.
@@ -74,6 +96,7 @@ final class _YogaNode implements LayoutNode {
 
   @override
   void dispose() {
+    if (_builder != null) _root._nested?.remove(this);
     _edit.dispose();
     _parent?._children.remove(this);
     _parent = null;
@@ -93,6 +116,10 @@ final class _YogaNode implements LayoutNode {
 
   @override
   void layout(double width, double height) {
+    if (_builder != null) {
+      _resolve(width, height);
+      height = math.max(height, _minHeight);
+    }
     final size = (width: width, height: height);
     final previous = _viewport;
     if (previous != null && !node.isDirty && !node.hasNewLayout) {
@@ -145,6 +172,24 @@ final class _YogaNode implements LayoutNode {
   void _calculate(ViewSize size) {
     _viewport = null;
     node.calculateLayout(width: size.width, height: size.height);
+    // Local bounds are known only after Yoga has sized the parent. Resolve
+    // pending styles before any frames reach the native views.
+    final nested = _nested;
+    if (nested != null && nested.isNotEmpty) {
+      for (var pass = 0; ; pass++) {
+        final pending = nested.toList();
+        for (final child in pending) {
+          if (child.isDisposed) continue;
+          final box = child.node.layout;
+          child._resolve(box.width, box.height);
+        }
+        if (!node.isDirty && pending.length == nested.length) break;
+        if (pass > nested.length + 4) {
+          throw StateError('Responsive layout did not converge. Check size-dependent styles.');
+        }
+        node.calculateLayout(width: size.width, height: size.height);
+      }
+    }
     _apply(force: _stretched);
     _stretched = false;
     _viewport = size;

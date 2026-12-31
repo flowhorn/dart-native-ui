@@ -24,7 +24,6 @@ Future<void> main() async {
     debug: !const bool.fromEnvironment('dart.vm.product'),
     platform: platform,
     build: gallery.build,
-    layout: gallery.layout,
   );
   final nav = sidebar.element..setAttribute('aria-label', 'Gallery pages');
   dom.document.getElementById('pages')!.appendChild(nav);

@@ -129,8 +129,8 @@ class _DirectPage {
 }
 
 class _Scene {
-  _Scene(this.retained, this.customLayout);
-  final bool customLayout;
+  _Scene(this.retained, this.responsive);
+  final bool responsive;
   final bool retained;
   final key = GlobalKey();
   final width = ValueNotifier(ControlsPage.initial);
@@ -151,10 +151,9 @@ class _Scene {
           ? ui.NativeUiHost(
               renderer: const MaterialRenderer(),
               build: (root) {
-                page.build(root);
-                if (!customLayout) page.configure(ControlsPage.initial);
+                page.build(root, responsive: responsive);
+                if (!responsive) page.configure(ControlsPage.initial);
               },
-              layout: customLayout ? page.layout : null,
             )
           : direct.build(),
     );
@@ -293,8 +292,8 @@ class _Scene {
 typedef Pump = FutureOr<void> Function(Widget? root);
 
 Future<void> runGallery(EvalSuite suite, Pump pump) async {
-  Benchmark fixture(GalleryOp op, bool retained, {bool customLayout = true}) {
-    final scene = _Scene(retained, customLayout);
+  Benchmark fixture(GalleryOp op, bool retained, {bool responsive = true}) {
+    final scene = _Scene(retained, responsive);
     return Benchmark(
       prepare: () async {
         scene.visible.value = op != GalleryOp.mount;
@@ -331,6 +330,6 @@ Future<void> runGallery(EvalSuite suite, Pump pump) async {
   // calculations and controls, but let Flutter resize the existing widgets.
   await suite.measure(
     'gallery/resize/without-callback',
-    fixture(GalleryOp.resize, true, customLayout: false),
+    fixture(GalleryOp.resize, true, responsive: false),
   );
 }

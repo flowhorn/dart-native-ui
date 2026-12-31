@@ -30,6 +30,8 @@ class FlutterPlatform implements ControlPlatform, GlassPlatform {
   FlutterRenderer _renderer;
   FlutterRenderer get renderer => _renderer;
   void Function()? _changed;
+  int _generation = 0;
+  f.BuildContext? _layoutContext;
 
   @override
   FlutterContainer container() => FlutterContainer._(this, null);
@@ -94,27 +96,46 @@ sealed class FlutterNode implements NativeView {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _parent?._invalidate();
     _parent?._children.remove(this);
     _parent = null;
     platform._changed?.call();
   }
 
-  f.Widget _widget() => f.Builder(
-    key: _key,
-    builder: (context) {
-      final children = this is FlutterContainer ? _layout.buildChildren() : null;
-      final renderer = platform.renderer;
-      final widget = renderer.build(context, this, children);
-      if (_parent == null) return widget;
-      final preferred = renderer.measure(this);
-      if (preferred == f.Size.zero) return widget;
-      return f.SizedBox(
-        width: preferred.width > 0 ? preferred.width : null,
-        height: preferred.height > 0 ? preferred.height : null,
-        child: widget,
-      );
-    },
-  );
+  // Keep the widget identity of clean siblings across responsive edits.
+  // A renderer change or explicit host refresh invalidates the whole generation.
+  int _generation = -1;
+  f.Widget? _cached;
+
+  void _invalidate() {
+    // A nested LayoutBuilder is already rebuilding its own flex contents.
+    if (_cached == null || (_parent != null && _layout._resolving)) return;
+    _cached = null;
+    _parent?._invalidate();
+  }
+
+  f.Widget _widget() {
+    if (_generation != platform._generation) {
+      _generation = platform._generation;
+      _cached = null;
+    }
+    return _cached ??= f.Builder(
+      key: _key,
+      builder: (context) {
+        final children = this is FlutterContainer ? _layout.buildChildren() : null;
+        final renderer = platform.renderer;
+        final widget = renderer.build(context, this, children);
+        if (_parent == null) return widget;
+        final preferred = renderer.measure(this);
+        if (preferred == f.Size.zero) return widget;
+        return f.SizedBox(
+          width: preferred.width > 0 ? preferred.width : null,
+          height: preferred.height > 0 ? preferred.height : null,
+          child: widget,
+        );
+      },
+    );
+  }
 }
 
 final class FlutterContainer extends FlutterNode {
@@ -132,6 +153,7 @@ final class FlutterContainer extends FlutterNode {
     for (FlutterNode? ancestor = this; ancestor != null; ancestor = ancestor._parent) {
       if (ancestor == child) throw StateError('Cyclic view tree');
     }
+    _invalidate();
     child._parent = this;
     _children.add(child);
     platform._changed?.call();
@@ -185,5 +207,17 @@ final class FlutterControl<T> extends FlutterNode implements ControlView<T> {
   set text(String next) {
     if (spec is! ActionButton) throw StateError('Expected a button');
     value = next as T;
+  }
+}
+
+/// Access Flutter inherited widgets during a responsive builder callback.
+extension FlutterLayoutContext on LayoutContext {
+  f.BuildContext get flutterContext {
+    final view = element.view;
+    if (view is FlutterNode) {
+      final context = view.platform._layoutContext;
+      if (context != null) return context;
+    }
+    throw StateError('Flutter context is only available during Flutter layout');
   }
 }

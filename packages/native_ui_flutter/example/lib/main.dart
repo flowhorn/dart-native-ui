@@ -165,11 +165,7 @@ class _GalleryAppState extends State<GalleryApp> {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 1320, maxHeight: 970),
-                    child: ui.NativeUiHost(
-                      renderer: style.renderer,
-                      build: gallery.build,
-                      layout: gallery.layout,
-                    ),
+                    child: ui.NativeUiHost(renderer: style.renderer, build: gallery.build),
                   ),
                 ),
               ),

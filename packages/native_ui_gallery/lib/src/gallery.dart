@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:native_ui_core/tree.dart';
 
 import 'gallery_style.dart';
@@ -48,38 +46,6 @@ class Gallery {
     onChanged: (index) => _body?._switchPage(index),
   );
 
-  /// Reflow the existing controls when the browser host changes size.
-  void layout(NativeElement root, double width, double height) {
-    final body = _body!;
-    final stacked = width < 840;
-    final narrow = width < 580;
-    root.style
-      ..setPadding(
-        .horizontal,
-        narrow
-            ? 14
-            : width < 960
-            ? 24
-            : 36,
-      )
-      ..setPadding(.vertical, narrow ? 20 : 32)
-      ..gap = narrow ? 20 : 28;
-    body._header.style.flexWrap = narrow ? .wrap : .noWrap;
-    body._naming.style
-      ..flexBasisPercent = narrow ? 100 : 0
-      ..justifyContent = narrow ? .flexStart : .flexEnd;
-    body._heading.style.flexBasisPercent = narrow ? 70 : 0;
-    for (final page in body._pages) {
-      page.style.flexDirection = stacked ? .column : .row;
-    }
-    for (final label in body._rowLabels) {
-      label.style
-        ..minWidth = narrow ? 92 : 142
-        ..minHeight = narrow ? 38 : 24;
-    }
-    root.layout(width: width, height: math.max(stacked ? 1370 : 704, height));
-  }
-
   void build(NativeElement root) {
     final body = _Body(sidebar, this);
     body.build(root, _body);
@@ -121,7 +87,41 @@ class _Body {
   late final NativeElement _title;
   late final NativeElement _subtitle;
 
+  void _layout(LayoutContext context, LayoutConstraints constraints) {
+    final width = constraints.maxWidth;
+    final stacked = width < 840;
+    final narrow = width < 580;
+    for (final page in _pages) {
+      page.style.flexDirection = stacked ? .column : .row;
+    }
+    // The AppKit window owns its minimum size and has no scroll viewport.
+    if (!_web && context.element.platform is! GalleryStyling) return;
+    context.minHeight = stacked ? 1370 : 704;
+    context.style
+      ..setPadding(
+        .horizontal,
+        narrow
+            ? 14
+            : width < 960
+            ? 24
+            : 36,
+      )
+      ..setPadding(.vertical, narrow ? 20 : 32)
+      ..gap = narrow ? 20 : 28;
+    _header.style.flexWrap = narrow ? .wrap : .noWrap;
+    _naming.style
+      ..flexBasisPercent = narrow ? 100 : 0
+      ..justifyContent = narrow ? .flexStart : .flexEnd;
+    _heading.style.flexBasisPercent = narrow ? 70 : 0;
+    for (final label in _rowLabels) {
+      label.style
+        ..minWidth = narrow ? 92 : 142
+        ..minHeight = narrow ? 38 : 24;
+    }
+  }
+
   void build(NativeElement root, _Body? previous) {
+    root.layoutBuilder(_layout);
     root.style
       ..setPadding(.horizontal, 26)
       ..setPadding(.vertical, 22)

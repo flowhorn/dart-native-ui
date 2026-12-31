@@ -38,6 +38,24 @@ void main() {
     });
   }
 
+  testWidgets('resizing across gallery breakpoints preserves edits and selection', (tester) async {
+    await _launch(tester, const Size(1280, 800));
+    await _tap(tester, find.byKey(const ValueKey('page-1')));
+    final input = find.byType(EditableText).first;
+    await tester.enterText(input, 'Draft name');
+    final controller = tester.widget<EditableText>(input).controller;
+    controller.selection = const TextSelection(baseOffset: 2, extentOffset: 5);
+    for (final width in [1024.0, 760.0, 390.0, 1280.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(tester.takeException(), isNull);
+      expect(tester.widget<EditableText>(input).controller, same(controller));
+      expect(controller.text, 'Draft name');
+      expect(controller.selection, const TextSelection(baseOffset: 2, extentOffset: 5));
+    }
+  });
+
   testWidgets('Cupertino picker only shares confirmed changes with Material', (tester) async {
     await _launch(tester, const Size(390, 844));
     await _tap(tester, find.text('Cupertino'));

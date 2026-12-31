@@ -17,6 +17,13 @@ class _Length {
   final double value;
   final bool percent;
 
+  @override
+  bool operator ==(Object other) =>
+      other is _Length && other.value == value && other.percent == percent;
+
+  @override
+  int get hashCode => Object.hash(value, percent);
+
   double? resolve(double available) => !percent
       ? value
       : available.isFinite
@@ -45,7 +52,7 @@ class _Edges {
   }
 }
 
-final class _FlutterLayoutNode implements LayoutNode {
+final class _FlutterLayoutNode implements LayoutBuilderNode {
   _FlutterLayoutNode(this.view);
   final FlutterNode view;
   // Only the root has an explicit viewport. Child geometry belongs to Flutter.
@@ -79,102 +86,168 @@ final class _FlutterLayoutNode implements LayoutNode {
   void dispose() {}
   @override
   void markDirty({void Function()? relayout}) => view._rebuild();
+  double Function(LayoutConstraints)? _builder;
+  bool _resolving = false;
+
+  @override
+  void setLayoutBuilder(double Function(LayoutConstraints) resolve) {
+    if (_builder != null) throw StateError('A container already has a layout builder');
+    _builder = resolve;
+    view._invalidate();
+  }
+
+  double _resolve(f.BuildContext context, double width, double height) {
+    final platform = view.platform;
+    final previous = platform._layoutContext;
+    platform._layoutContext = context;
+    _resolving = true;
+    try {
+      return _builder!((maxWidth: width, maxHeight: height));
+    } finally {
+      _resolving = false;
+      platform._layoutContext = previous;
+    }
+  }
+
   @override
   void layout(double width, double height) {
+    final context = view.platform._layoutContext;
+    if (context != null && _builder != null) {
+      final minimum = _resolve(context, width, height);
+      if (height < minimum) height = minimum;
+    }
     _viewport = (left: 0, top: 0, width: width, height: height);
     view.platform._changed?.call();
   }
 
+  // Flex resolves its own direction, spacing and padding. The parent
+  // resolves each child's dimensions, visibility, alignment and flex factor.
+  T _content<T>(T old, T next) {
+    if (old != next) view._invalidate();
+    return next;
+  }
+
+  T _itemStyle<T>(T old, T next) {
+    if (old != next) view._parent?._invalidate();
+    return next;
+  }
+
+  LayoutDisplay _display = .flex;
+  LayoutDisplay get display => _display;
   @override
-  LayoutDisplay display = .flex;
+  set display(LayoutDisplay value) => _display = _itemStyle(_display, value);
+  LayoutFlexDirection _flexDirection = .column;
+  LayoutFlexDirection get flexDirection => _flexDirection;
   @override
-  LayoutFlexDirection flexDirection = .column;
+  set flexDirection(LayoutFlexDirection value) => _flexDirection = _content(_flexDirection, value);
+  LayoutWrap _flexWrap = .noWrap;
+  LayoutWrap get flexWrap => _flexWrap;
   @override
-  LayoutWrap flexWrap = .noWrap;
+  set flexWrap(LayoutWrap value) => _flexWrap = _content(_flexWrap, value);
+  LayoutAlign _alignItems = .stretch;
+  LayoutAlign get alignItems => _alignItems;
   @override
-  LayoutAlign alignItems = .stretch;
+  set alignItems(LayoutAlign value) => _alignItems = _content(_alignItems, value);
+  LayoutAlign _alignSelf = .auto;
+  LayoutAlign get alignSelf => _alignSelf;
   @override
-  LayoutAlign alignSelf = .auto;
+  set alignSelf(LayoutAlign value) => _alignSelf = _itemStyle(_alignSelf, value);
+  LayoutAlign _alignContent = .flexStart;
+  LayoutAlign get alignContent => _alignContent;
   @override
-  LayoutAlign alignContent = .flexStart;
+  set alignContent(LayoutAlign value) => _alignContent = _content(_alignContent, value);
+  LayoutJustify _justifyContent = .flexStart;
+  LayoutJustify get justifyContent => _justifyContent;
   @override
-  LayoutJustify justifyContent = .flexStart;
+  set justifyContent(LayoutJustify value) => _justifyContent = _content(_justifyContent, value);
+  LayoutDirection _direction = .inherit;
+  LayoutDirection get direction => _direction;
   @override
-  LayoutDirection direction = .inherit;
+  set direction(LayoutDirection value) => _direction = _content(_direction, value);
+  double _flexGrow = 0;
+  double get flexGrow => _flexGrow;
   @override
-  double flexGrow = 0;
+  set flexGrow(double value) => _flexGrow = _itemStyle(_flexGrow, value);
+  double _flexShrink = 0;
+  double get flexShrink => _flexShrink;
   @override
-  double flexShrink = 0;
+  set flexShrink(double value) => _flexShrink = _itemStyle(_flexShrink, value);
+  double? _aspectRatio;
+  double? get aspectRatio => _aspectRatio;
   @override
-  double? aspectRatio;
+  set aspectRatio(double? value) => _aspectRatio = _itemStyle(_aspectRatio, value);
   @override
   set flex(double v) {
     flexGrow = v > 0 ? v : 0;
     flexShrink = v < 0 ? -v : 0;
-    _flexBasis = v > 0 ? const _Length(0) : null;
+    _flexBasis = _itemStyle(_flexBasis, v > 0 ? const _Length(0) : null);
   }
 
   final _padding = _Edges();
   final _margin = _Edges();
   final _gap = <LayoutGutter, _Length>{};
   @override
-  void setMargin(LayoutEdge edge, double value) => _margin.values[edge] = _Length(value);
+  void setMargin(LayoutEdge edge, double value) =>
+      _margin.values[edge] = _itemStyle(_margin.values[edge], _Length(value))!;
   @override
   void setMarginPercent(LayoutEdge edge, double value) =>
-      _margin.values[edge] = _Length(value, percent: true);
+      _margin.values[edge] = _itemStyle(_margin.values[edge], _Length(value, percent: true))!;
   @override
-  void setPadding(LayoutEdge edge, double value) => _padding.values[edge] = _Length(value);
+  void setPadding(LayoutEdge edge, double value) =>
+      _padding.values[edge] = _content(_padding.values[edge], _Length(value))!;
   @override
   void setPaddingPercent(LayoutEdge edge, double value) =>
-      _padding.values[edge] = _Length(value, percent: true);
+      _padding.values[edge] = _content(_padding.values[edge], _Length(value, percent: true))!;
   @override
   set gap(double value) => setGap(.all, value);
   @override
-  void setGap(LayoutGutter edge, double value) => _gap[edge] = _Length(value);
+  void setGap(LayoutGutter edge, double value) =>
+      _gap[edge] = _content(_gap[edge], _Length(value))!;
   @override
-  void setGapPercent(LayoutGutter edge, double value) => _gap[edge] = _Length(value, percent: true);
+  void setGapPercent(LayoutGutter edge, double value) =>
+      _gap[edge] = _content(_gap[edge], _Length(value, percent: true))!;
 
   _Length? _width;
   @override
-  set width(double v) => _width = _Length(v);
+  set width(double v) => _width = _itemStyle(_width, _Length(v));
   @override
-  set widthPercent(double v) => _width = _Length(v, percent: true);
+  set widthPercent(double v) => _width = _itemStyle(_width, _Length(v, percent: true));
   @override
-  void setWidthAuto() => _width = null;
+  void setWidthAuto() => _width = _itemStyle(_width, null);
   _Length? _height;
   @override
-  set height(double v) => _height = _Length(v);
+  set height(double v) => _height = _itemStyle(_height, _Length(v));
   @override
-  set heightPercent(double v) => _height = _Length(v, percent: true);
+  set heightPercent(double v) => _height = _itemStyle(_height, _Length(v, percent: true));
   @override
-  void setHeightAuto() => _height = null;
+  void setHeightAuto() => _height = _itemStyle(_height, null);
   _Length? _flexBasis;
   @override
-  set flexBasis(double v) => _flexBasis = _Length(v);
+  set flexBasis(double v) => _flexBasis = _itemStyle(_flexBasis, _Length(v));
   @override
-  set flexBasisPercent(double v) => _flexBasis = _Length(v, percent: true);
+  set flexBasisPercent(double v) => _flexBasis = _itemStyle(_flexBasis, _Length(v, percent: true));
   @override
-  void setFlexBasisAuto() => _flexBasis = null;
+  void setFlexBasisAuto() => _flexBasis = _itemStyle(_flexBasis, null);
   _Length? _minWidth;
   @override
-  set minWidth(double v) => _minWidth = _Length(v);
+  set minWidth(double v) => _minWidth = _itemStyle(_minWidth, _Length(v));
   @override
-  set minWidthPercent(double v) => _minWidth = _Length(v, percent: true);
+  set minWidthPercent(double v) => _minWidth = _itemStyle(_minWidth, _Length(v, percent: true));
   _Length? _minHeight;
   @override
-  set minHeight(double v) => _minHeight = _Length(v);
+  set minHeight(double v) => _minHeight = _itemStyle(_minHeight, _Length(v));
   @override
-  set minHeightPercent(double v) => _minHeight = _Length(v, percent: true);
+  set minHeightPercent(double v) => _minHeight = _itemStyle(_minHeight, _Length(v, percent: true));
   _Length? _maxWidth;
   @override
-  set maxWidth(double v) => _maxWidth = _Length(v);
+  set maxWidth(double v) => _maxWidth = _itemStyle(_maxWidth, _Length(v));
   @override
-  set maxWidthPercent(double v) => _maxWidth = _Length(v, percent: true);
+  set maxWidthPercent(double v) => _maxWidth = _itemStyle(_maxWidth, _Length(v, percent: true));
   _Length? _maxHeight;
   @override
-  set maxHeight(double v) => _maxHeight = _Length(v);
+  set maxHeight(double v) => _maxHeight = _itemStyle(_maxHeight, _Length(v));
   @override
-  set maxHeightPercent(double v) => _maxHeight = _Length(v, percent: true);
+  set maxHeightPercent(double v) => _maxHeight = _itemStyle(_maxHeight, _Length(v, percent: true));
 
   bool get _row => flexDirection == .row || flexDirection == .rowReverse;
 
@@ -192,6 +265,16 @@ final class _FlutterLayoutNode implements LayoutNode {
       _margin.hasPercentage;
 
   f.Widget buildChildren() {
+    if (_builder == null || view._parent == null) return _childrenWidget();
+    return f.LayoutBuilder(
+      builder: (context, bounds) {
+        _resolve(context, bounds.maxWidth, bounds.maxHeight);
+        return _childrenWidget();
+      },
+    );
+  }
+
+  f.Widget _childrenWidget() {
     final visible = children.where((child) => child.display != .none).toList();
     final growing = visible.any((child) => child.flexGrow > 0);
     final responsive =

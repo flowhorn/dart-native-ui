@@ -49,6 +49,64 @@ void main() {
     return root;
   }
 
+  test('root and local builders resolve before native frames are applied', () {
+    final root = createTree();
+    late NativeElement panel, label;
+    var created = 0;
+    final widths = <double>[];
+    void build(NativeElement tree) {
+      tree.layoutBuilder((context, constraints) {
+        if (constraints.maxWidth < 350) context.minHeight = 500;
+        panel = context.container(
+          build: (group) {
+            created++;
+            group.style
+              ..widthPercent = 50
+              ..height = 70;
+            label = group.label('Nested')..style.height = 20;
+            group.layoutBuilder((context, bounds) {
+              widths.add(bounds.maxWidth);
+              context.style.setPadding(.left, bounds.maxWidth < 175 ? 10 : 20);
+            });
+          },
+        );
+      });
+    }
+
+    build(root);
+    root.layout(width: 300, height: 200);
+    expect(root.frame.height, 500);
+    expect((label.view as _View).frame.left, 10);
+    label.text = 'Edited';
+    root.relayout();
+    root.layout(width: 400, height: 200);
+    expect(root.frame.height, 200);
+    expect(widths, [150, 200]);
+    expect(created, 1);
+    expect(root.children, [panel]);
+    expect((label.view as _View).text, 'Edited');
+    expect((label.view as _View).frame.left, 20);
+    final copy = root.rebuilt(build);
+    addTearDown(copy.dispose);
+    expect(created, 2);
+    expect((label.view as _View).frame.left, 20);
+  });
+
+  test('unregister disposed builders and reject conflicting registrations', () {
+    final root = createTree();
+    final group = root.container();
+    var calls = 0;
+    group.layoutBuilder((_, _) => calls++);
+    expect(() => group.layoutBuilder((_, _) {}), throwsStateError);
+    expect(() => group.label('Leaf').layoutBuilder((_, _) {}), throwsStateError);
+    root.layout(width: 200, height: 200);
+    final initial = calls;
+    expect(initial, greaterThan(0));
+    group.dispose();
+    root.layout(width: 300, height: 200);
+    expect(calls, initial);
+  });
+
   test('constrained edits skip Yoga until intrinsic measurement is needed', () {
     final root = createTree();
     final label = root.label('Hi')..style.height = 24;

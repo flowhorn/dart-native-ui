@@ -10,6 +10,8 @@ export 'native_ui_core.dart';
 part 'src/layout.dart';
 part 'src/navigation.dart';
 
+typedef _Edits = Map<String, ({Type type, Object? value})>;
+
 /// A retained view and its layout state. The root owns all descendants.
 final class NativeElement {
   /// Hosts pass their engine explicitly. The native facade installs a
@@ -87,7 +89,7 @@ final class NativeElement {
   NativeElement mount(NativeView view) => _add(() => view);
 
   NativeElement get _root => _parent?._root ?? this;
-  Map<String, ControlElement<Object?>>? _restoring;
+  _Edits? _restoring;
 
   late final _keyed = <String, ControlElement<Object?>>{};
 
@@ -99,7 +101,16 @@ final class NativeElement {
   NativeElement rebuilt(void Function(NativeElement root) build) {
     _checkLive();
     if (_parent != null) throw StateError('Rebuild must start at the root');
-    final previous = Map.of(_keyed);
+    // Flutter may mount a nested layout builder after the old views have
+    // been disposed. Keep only the edited values, never the old controls.
+    final previous = <String, ({Type type, Object? value})>{};
+    for (final entry in _keyed.entries) {
+      final control = entry.value;
+      final value = control.value;
+      if (value != control.spec.initial) {
+        previous[entry.key] = (type: control.spec.runtimeType, value: value);
+      }
+    }
     final next = NativeElement.root(platform: _platform, engine: _engine).._restoring = previous;
     try {
       build(next);
@@ -127,9 +138,9 @@ final class NativeElement {
     if (key == null) return element;
     root._keyed[key] = element;
     final previous = root._restoring?.remove(key);
-    if (previous is ControlElement<T> && previous.spec.runtimeType == spec.runtimeType) {
+    if (previous != null && previous.type == spec.runtimeType) {
       final value = previous.value;
-      if (value != previous.spec.initial) {
+      if (value is T) {
         try {
           spec.validate(value);
         } on RangeError {
@@ -170,6 +181,18 @@ final class NativeElement {
     if (!_leaf) throw StateError('Containers have no text');
     view.text = value;
     _node.markDirty(relayout: relayout);
+  }
+
+  /// Configure this container's contents from the available space. Register
+  /// during construction, then let the host drive layout. Do not call layout
+  /// or relayout from the builder. Keep edits to this container's contents.
+  void layoutBuilder(NativeLayoutBuilder builder) {
+    _checkContainer();
+    final node = _node;
+    if (node is! LayoutBuilderNode) {
+      throw UnsupportedError('This layout engine does not support responsive builders');
+    }
+    node.setLayoutBuilder(LayoutContext._(this, builder)._resolve);
   }
 
   /// Call on the root when the host changes size.
