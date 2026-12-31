@@ -83,6 +83,48 @@ Benchmark retained(Labels labels, Operation op) {
   );
 }
 
+// Time the stages independently on a fresh fixture. Fixed-height, stretched rows
+// keep all frames unchanged, so the setter can safely be timed on its own.
+Future<void> diagnose(EvalSuite suite, Labels labels) async {
+  final tree = NativeElement.root();
+  try {
+    final last = labels.build(tree);
+    tree.layout(width: Labels.width, height: labels.height);
+    final root = tree.style.yoga;
+    final leaf = last.style.yoga;
+    final prefix = 'labels/${labels.count}/update';
+    await suite.measure(
+      '$prefix/view-text',
+      Benchmark(sample: (i) => timeSync(() => last.view.text = labels.updateAt(i))),
+    );
+    await suite.measure(
+      '$prefix/yoga',
+      Benchmark(
+        sample: (i) {
+          last.view.text = labels.updateAt(i);
+          return timeSync(() {
+            leaf.markDirty();
+            root.calculateLayout(width: Labels.width, height: labels.height);
+          });
+        },
+        verify: (_) {
+          if (root.isDirty || last.frame.width != Labels.width) {
+            throw StateError('Yoga failed to lay out the changed label');
+          }
+        },
+      ),
+    );
+    // A clean Yoga pass reuses its cached layout but the adapter still
+    // visits the tree to compare frames, just as on a fixed-size text edit.
+    await suite.measure(
+      '$prefix/clean-relayout',
+      Benchmark(sample: (_) => timeSync(tree.relayout)),
+    );
+  } finally {
+    tree.dispose();
+  }
+}
+
 int setting(String name, int fallback) => int.parse(Platform.environment[name] ?? '$fallback');
 
 Future<void> main() => runNativeUi(
@@ -101,6 +143,7 @@ Future<void> main() => runNativeUi(
       baseline: (op) => direct(labels, op),
       nativeUi: (op) => retained(labels, op),
     );
+    await diagnose(suite, labels);
     suite.save(Platform.environment['EVAL_OUTPUT']!);
     window.close();
   },

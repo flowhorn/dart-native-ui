@@ -55,6 +55,18 @@ class EvalSuite {
   final int warmup;
   final int samples;
   final _results = <Map<String, Object?>>[];
+  final _diagnostics = <String, Measurements>{};
+
+  /// An isolated operation outside the paired comparison, using the same
+  /// warmup count, sampling and verification rules.
+  Future<void> measure(String name, Benchmark benchmark) async {
+    final timings = await _run(benchmark);
+    _diagnostics[name] = timings;
+    print(
+      '$platform $name  median / p95 (us)  ${timings.median.toStringAsFixed(2)} / '
+      '${timings.p95.toStringAsFixed(2)}',
+    );
+  }
 
   Future<Measurements> _run(Benchmark benchmark) async {
     final values = <double>[];
@@ -103,6 +115,7 @@ class EvalSuite {
     'warmup': warmup,
     'samples': samples,
     'results': _results,
+    if (_diagnostics.isNotEmpty) 'diagnostics': _diagnostics,
   };
 
   void save(String path) {

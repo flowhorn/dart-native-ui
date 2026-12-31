@@ -34,6 +34,15 @@ void main() {
     expect(result['median_ratio'], 2);
   });
 
+  test('standalone diagnostics exclude warmups and keep paired results separate', () async {
+    final suite = EvalSuite(platform: 'test', mode: 'fake', warmup: 1, samples: 2);
+    await suite.measure('setter', Benchmark(sample: (i) => i.toDouble()));
+    final report = jsonDecode(jsonEncode(suite));
+    expect(report['results'], isEmpty);
+    expect(report['diagnostics']['setter']['samples'], [1, 2]);
+    expect(report['diagnostics']['setter']['median'], 1.5);
+  });
+
   test('failed verification releases the fixture without reporting a result', () async {
     final suite = EvalSuite(platform: 'test', mode: 'fake');
     var disposed = false;

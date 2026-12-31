@@ -7,7 +7,44 @@ bench="packages/native_ui_eval/benchmark"
 mkdir -p "$out"
 export EVAL_ROWS="${EVAL_ROWS:-24}" EVAL_SAMPLES="${EVAL_SAMPLES:-30}" EVAL_WARMUP="${EVAL_WARMUP:-5}"
 
+run_flutter_release() (
+  if [[ "$(uname -s)" != Darwin ]]; then
+    echo "The Flutter release runner requires macOS and Xcode." >&2
+    exit 1
+  fi
+  # Generate only the platform scaffold in the ignored build directory.
+  local runner="$out/flutter_runner"
+  if [[ ! -d "$runner/macos" ]]; then
+    flutter create --platforms=macos --no-pub --project-name=native_ui_eval_runner \
+      --org=org.hippolabs "$runner"
+  fi
+  cd "$runner"
+  cat > pubspec.yaml <<'YAML'
+name: native_ui_eval_runner
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  flutter:
+    sdk: flutter
+  native_ui_eval_flutter:
+    path: ../../../packages/native_ui_eval/benchmark/flutter
+YAML
+  echo "export 'package:native_ui_eval_flutter/release.dart' show main;" > lib/main.dart
+  flutter build macos --release
+  # Export through stdout so the app needs no sandbox file permissions.
+  local binary="build/macos/Build/Products/Release/native_ui_eval_runner.app/Contents/MacOS/native_ui_eval_runner"
+  "$binary" > results.log
+  grep -v '^EVAL_JSON=' results.log || true
+  grep '^EVAL_JSON=' results.log | cut -d= -f2- | python3 -m json.tool > report.json
+  mv report.json "$out/flutter-release.json"
+)
+
 run_flutter() (
+  if [[ "$mode" == --release ]]; then
+    run_flutter_release
+    exit
+  fi
   cd "$bench/flutter"
   flutter test --reporter expanded --dart-define="EVAL_OUTPUT=$out/flutter.json" \
     --dart-define="EVAL_ROWS=$EVAL_ROWS" --dart-define="EVAL_SAMPLES=$EVAL_SAMPLES" \
@@ -20,6 +57,11 @@ run_appkit() (
   dart run "$bench/appkit/main.dart"
 )
 
+mode="${2:-}"
+if [[ $# -gt 2 || ( -n "$mode" && ( "$mode" != --release || "$1" == appkit ) ) ]]; then
+  echo "Usage: tool/eval.sh [all|appkit|flutter] [--release]" >&2
+  exit 64
+fi
 case "${1:-all}" in
   flutter) run_flutter ;;
   appkit) run_appkit ;;
@@ -27,5 +69,5 @@ case "${1:-all}" in
     run_flutter
     if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then run_appkit; fi
     ;;
-  *) echo "Usage: tool/eval.sh [all|appkit|flutter]" >&2; exit 64 ;;
+  *) echo "Usage: tool/eval.sh [all|appkit|flutter] [--release]" >&2; exit 64 ;;
 esac

@@ -1,8 +1,8 @@
 # native_ui_eval
 
 Compare a Native UI implementation with a direct implementation on the same host.
-The library depends only on the shared tree. The Flutter runner resolves its
-own dependencies, so it can also run on machines without Xcode or Yoga.
+The library depends only on the shared tree. The Flutter benchmark resolves its
+own dependencies. Both Flutter modes are independent of Yoga.
 
 ## Run
 
@@ -10,17 +10,23 @@ From the repository root, with the corresponding SDK installed, run
 
 ```sh
 tool/eval.sh flutter
+tool/eval.sh flutter --release
 tool/eval.sh appkit
 EVAL_ROWS=100 EVAL_WARMUP=10 EVAL_SAMPLES=100 tool/eval.sh all
 ```
 
-The Flutter runner uses the Flutter SDK. The AppKit runner requires the
+The debug runner uses the Flutter SDK. For release builds on macOS, install
+Xcode and use `flutter --release` or `all --release` with the script. It
+generates a macOS application in `build/eval/flutter_runner`, builds it with
+`flutter build macos --release`, and runs the binary. The app checks
+`kReleaseMode` and exits after exporting its results. The script uses Python 3
+to validate and format the output. The AppKit runner requires the
 [Zero host prerequisites](../native_ui_zero), Xcode and an Apple Silicon Mac.
 The combined command skips AppKit on other machines. Defaults are 24 rows,
 5 warmups and 30 measured iterations per implementation and operation.
 
 Each run prints median and p95 in microseconds and writes the samples,
-runtime information and summaries to `build/eval/flutter.json` or
+runtime information and summaries to `build/eval/flutter.json`, `build/eval/flutter-release.json` or
 `build/eval/appkit.json`. Save these files separately to compare revisions.
 A median ratio of 1.2 means Native UI took 20% longer than the direct
 implementation. A zero baseline yields a null ratio. p95 uses nearest rank.
@@ -41,9 +47,13 @@ construction. Every iteration checks the final row's geometry. The suite
 includes no platform startup, window creation, painting or GPU measurements.
 
 - **Flutter** uses a direct `Column` with a `ValueListenableBuilder` on the last
-  label and the same `Text` widget as the Native UI renderer. Both run through
-  the layout phase of a debug widget test. This captures widget test overhead
-  and debug checks. Use this runner to track regressions within Flutter.
+  label and the same `Text` widget as the Native UI renderer. Both modes use
+  [the same widgets](benchmark/flutter/lib/scene.dart). Debug uses a widget
+  test through the layout phase. Release uses Flutter's AOT engine and a
+  separate offscreen render tree. It runs build, layout and tree finalization
+  synchronously, excluding vsync, and verifies the rendered paragraph count,
+  final text and geometry after each sample. Debug includes test harness and
+  assertion costs, so compare direct and retained timings within each mode.
 - **AppKit** uses detached `NSTextField` labels on the same macOS main thread.
   The Objective-C baseline sets frames directly and updates text in place.
   Its timer runs inside the compiled library. The Zero AOT version goes
@@ -52,6 +62,24 @@ includes no platform startup, window creation, painting or GPU measurements.
 
 Compare within each pair. The two hosts use different build modes and
 measurement boundaries. Repeat on an idle machine before drawing conclusions.
+
+## Diagnose an AppKit update
+
+The fixed-height, stretched rows keep their dimensions when text changes.
+AppKit can set the final field's string directly. Native UI also invalidates
+the leaf, calculates layout and checks the frames, which keeps content-sized
+layouts correct when a label grows. The AppKit report includes three
+independently sampled diagnostics.
+
+| Metric | Timed work |
+| --- | --- |
+| `view-text` | Dart view setter, UTF-8 conversion, FFI and the AppKit write |
+| `yoga` | Mark the leaf dirty and calculate from the root, after an untimed text change |
+| `clean-relayout` | Reuse the cached Yoga layout and walk the tree comparing existing frames |
+
+These are separate experiments. Their medians need not sum to the full update.
+Vary `EVAL_ROWS` to see how each cost scales. Calling the view setter alone
+bypasses automatic layout and is only a diagnostic here.
 
 ## Extend
 
