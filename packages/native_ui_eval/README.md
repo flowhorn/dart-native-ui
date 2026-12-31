@@ -41,6 +41,7 @@ runs the direct version first, then Native UI, with independent warmups.
 | mount | Create a fresh tree and lay it out at 320 points wide |
 | resize | Alternate the existing tree between 480 and 320 points |
 | update | Change the final label between its original text and Changed |
+| drag (AppKit) | Step the width one point at a time between 320 and 480, reversing at each endpoint |
 
 Setup, verification and disposal run outside the timers. Mount includes
 construction. Every iteration checks the final row's geometry. The suite
@@ -57,11 +58,24 @@ includes no platform startup, window creation, painting or GPU measurements.
 - **AppKit** uses detached `NSTextField` labels on the same macOS main thread.
   The Objective-C baseline sets frames directly and updates text in place.
   Its timer runs inside the compiled library. The Zero AOT version goes
-  through the Dart tree, Yoga and native view bindings. The baseline uses
-  known row geometry, so the ratio includes the cost of general layout.
+  through the Dart tree, Yoga and native view bindings. Both implementations
+  check the root and every native label frame after each resize and drag step.
 
 Compare within each pair. The two hosts use different build modes and
 measurement boundaries. Repeat on an idle machine before drawing conclusions.
+
+## Diagnose an AppKit resize
+
+The direct implementation uses known row geometry. Native UI uses Yoga on
+mount and reuses the positions and heights of these stretched rows on width
+changes. The drag pair checks that this works across many successive widths.
+See [width reuse conditions](../native_ui_yoga/README.md#width-changes) for
+when a full layout is required.
+
+The report times two additional operations on a separate fixture.
+`resize/yoga` forces the full Yoga calculation at alternating widths.
+`resize/views` sets the same native frames through Dart with known geometry.
+Each diagnostic has its own timer and verification.
 
 ## Diagnose an AppKit update
 

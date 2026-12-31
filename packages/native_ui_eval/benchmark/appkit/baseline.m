@@ -22,6 +22,17 @@ bool columnTextMatches(void *view, int count, bool changed) {
   }
 }
 
+bool columnFramesMatch(void *view, int count, double width, double rowHeight) {
+  NSView *column = (__bridge NSView *)view;
+  if (column.subviews.count != count ||
+      !NSEqualRects(column.frame, NSMakeRect(0, 0, width, rowHeight * count))) return false;
+  int i = 0;
+  for (NSView *label in column.subviews) {
+    if (!NSEqualRects(label.frame, NSMakeRect(0, rowHeight * i++, width, rowHeight))) return false;
+  }
+  return true;
+}
+
 static void resize(double width, double rowHeight) {
   root.frame = NSMakeRect(0, 0, width, rowHeight * root.subviews.count);
   int index = 0;
@@ -54,6 +65,9 @@ double measureColumn(int operation, int count, double width, double rowHeight,
         return -1;
     }
     uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    if (operation == 1 && !columnFramesMatch((__bridge void *)root, count, width, rowHeight)) {
+      return -1;
+    }
     NSTextField *last = (NSTextField *)root.subviews.lastObject;
     if (root.subviews.count != count ||
         !NSEqualRects(last.frame, NSMakeRect(0, rowHeight * (count - 1), width, rowHeight)) ||

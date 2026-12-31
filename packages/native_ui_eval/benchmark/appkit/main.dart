@@ -17,7 +17,22 @@ final _textMatches = _library
       Bool Function(Pointer<Void>, Int32, Bool),
       bool Function(Pointer<Void>, int, bool)
     >('columnTextMatches');
+final _framesMatch = _library
+    .lookupFunction<
+      Bool Function(Pointer<Void>, Int32, Double, Double),
+      bool Function(Pointer<Void>, int, double, double)
+    >('columnFramesMatch');
 final _clear = _library.lookupFunction<Void Function(), void Function()>('clearColumn');
+
+// Move one point at a time between the same endpoints as the resize pair.
+class _DragLabels extends Labels {
+  _DragLabels(super.count);
+  @override
+  double widthAt(int iteration) {
+    const span = Labels.wide - Labels.width;
+    return Labels.wide - ((iteration + 1) % (2 * span) - span).abs();
+  }
+}
 
 Benchmark direct(Labels labels, Operation op) {
   double run(Operation action, int i) {
@@ -83,6 +98,10 @@ Benchmark retained(Labels labels, Operation op) {
               )) {
         throw StateError('Unexpected Yoga geometry ${last.frame}');
       }
+      if (op == Operation.resize &&
+          !_framesMatch((tree!.view as AppleView).handle, labels.count, width, Labels.rowHeight)) {
+        throw StateError('Unexpected AppKit frames at width $width');
+      }
       if (op == Operation.update &&
           !_textMatches((last.view as AppleView).handle, labels.count, i.isEven)) {
         throw StateError('AppKit label did not receive the expected text');
@@ -93,8 +112,8 @@ Benchmark retained(Labels labels, Operation op) {
   );
 }
 
-// Time the stages independently on a fresh fixture. Fixed-height, stretched rows
-// keep all frames unchanged, so the setter can safely be timed on its own.
+// Time full Yoga calculation and direct writes separately from the retained
+// resize. Only text changes keep all frames unchanged on this fixture.
 Future<void> diagnose(EvalSuite suite, Labels labels) async {
   final tree = NativeElement.root();
   try {
@@ -102,6 +121,48 @@ Future<void> diagnose(EvalSuite suite, Labels labels) async {
     tree.layout(width: Labels.width, height: labels.height);
     final root = tree.style.yoga;
     final leaf = last.style.yoga;
+    final resize = 'labels/${labels.count}/resize';
+    await suite.measure(
+      '$resize/yoga',
+      Benchmark(
+        sample: (i) =>
+            timeSync(() => root.calculateLayout(width: labels.widthAt(i), height: labels.height)),
+        verify: (i) {
+          if (last.frame.width != labels.widthAt(i)) throw StateError('Unexpected Yoga width');
+        },
+      ),
+    );
+    tree.relayout();
+    final rows = tree.children;
+    void writeFrames(double w) {
+      tree.view.frame = (left: 0.0, top: 0.0, width: w, height: labels.height);
+      for (var j = 0; j < rows.length; j++) {
+        rows[j].view.frame = (
+          left: 0.0,
+          top: j * Labels.rowHeight,
+          width: w,
+          height: Labels.rowHeight,
+        );
+      }
+    }
+
+    await suite.measure(
+      '$resize/views',
+      Benchmark(
+        sample: (i) => timeSync(() => writeFrames(labels.widthAt(i))),
+        verify: (i) {
+          if (!_framesMatch(
+            (tree.view as AppleView).handle,
+            labels.count,
+            labels.widthAt(i),
+            Labels.rowHeight,
+          )) {
+            throw StateError('Unexpected native frames');
+          }
+        },
+      ),
+    );
+    writeFrames(Labels.width);
     final prefix = 'labels/${labels.count}/update';
     await suite.measure(
       '$prefix/view-text',
@@ -152,6 +213,12 @@ Future<void> main() => runNativeUi(
       suite,
       baseline: (op) => direct(labels, op),
       nativeUi: (op) => retained(labels, op),
+    );
+    final drag = _DragLabels(labels.count);
+    await suite.compare(
+      'labels/${labels.count}/drag',
+      baseline: direct(drag, Operation.resize),
+      nativeUi: retained(drag, Operation.resize),
     );
     await diagnose(suite, labels);
     suite.save(Platform.environment['EVAL_OUTPUT']!);

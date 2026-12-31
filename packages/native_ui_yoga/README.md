@@ -20,3 +20,16 @@ Layout applies parent-relative frames synchronously. A clean tree reuses its
 layout at the same viewport size. Text edits update the view immediately.
 If Yoga has never needed the leaf’s intrinsic size and the root is clean,
 the edit skips layout. A later change to content sizing measures the latest text.
+
+## Width changes
+
+For a clean stack of stretched columns with fixed-height leaves, the adapter
+can reuse Yoga's positions and heights. It changes each frame's width by the
+viewport delta, including during continuous drags. Fixed gaps and whole-point
+padding and margins are supported. Fractional viewport widths, changes in
+height, or widths that might clip the insets use a full Yoga pass.
+
+Reading `element.frame` returns the current geometry. Accessing
+`element.style.yoga` synchronizes the underlying Yoga tree and opts the tree
+out of width reuse because the handle can be mutated later. Styles such as
+percentage sizes, wrapping, and non-stretch alignment also select full layout.

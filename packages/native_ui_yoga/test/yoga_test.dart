@@ -9,8 +9,18 @@ class _View implements NativeView {
     return (width: text.length * 10.0, height: 10);
   }
 
+  bool failNextFrame = false;
+  late ViewFrame _frame;
+  ViewFrame get frame => _frame;
   @override
-  late ViewFrame frame;
+  set frame(ViewFrame value) {
+    if (failNextFrame) {
+      failNextFrame = false;
+      throw StateError('frame failed');
+    }
+    _frame = value;
+  }
+
   @override
   String text = '';
   @override
@@ -85,6 +95,93 @@ void main() {
     expect((second.view as _View).frame.width, 240);
     expect((second.view as _View).text, 'Hidden edit');
     expect(root.style.yoga.hasNewLayout, isFalse);
+  });
+
+  test('continuous column resizes match Yoga through padding and clipping', () {
+    List<NativeElement> column(NativeElement root) {
+      root.style
+        ..flexDirection = .column
+        ..alignItems = .stretch
+        ..setPadding(.horizontal, 12)
+        ..gap = 5;
+      final group = root.container();
+      group.style
+        ..setMargin(.horizontal, 4)
+        ..setPadding(.left, 8)
+        ..setPadding(.right, 6);
+      final a = group.label('A')..style.height = 24;
+      final b = root.label('B')..style.height = 30;
+      b.style.setPadding(.horizontal, 22);
+      return [root, group, a, b];
+    }
+
+    final actual = column(createTree());
+    final reference = column(createTree());
+    // An exposed Yoga handle always requires the complete engine pass.
+    final raw = reference.first.style.yoga;
+    for (final w in <double>[300, 301, 375, 640, 101, 63, 23, 0, 40, 80, 320.5, 400, 420]) {
+      actual.first.layout(width: w, height: 130);
+      reference.first.layout(width: w, height: 130);
+      expect(raw.layout, reference.first.frame);
+      for (final (i, element) in actual.indexed) {
+        expect(element.frame, reference[i].frame, reason: 'element $i at $w');
+        expect((element.view as _View).frame, reference[i].frame);
+      }
+    }
+    final last = actual.last;
+    last.text = 'Changed';
+    expect((last.view as _View).text, 'Changed');
+    expect(last.style.yoga.layout, last.frame);
+    expect(last.frame.width, 396);
+    last.style.yoga.widthPercent = 50;
+    actual.first.layout(width: 440, height: 130);
+    expect(last.frame.width, 208);
+  });
+
+  test('width reuse yields to edits, removals, height changes and intrinsic sizing', () {
+    final root = createTree();
+    final a = root.label('One')..style.height = 20;
+    final b = root.label('Two')..style.height = 20;
+    root.layout(width: 200, height: 120);
+    root.layout(width: 230, height: 120);
+    a.style.height = 30;
+    expect(b.frame.width, 230);
+    expect(b.frame.top, 20);
+    root.layout(width: 250, height: 120);
+    expect(b.frame.top, 30);
+    root.layout(width: 280, height: 120);
+    a.dispose();
+    root.relayout();
+    expect(b.frame.top, 0);
+    root.layout(width: 320, height: 120);
+    final c = root.label('New')..style.height = 30;
+    root.layout(width: 330, height: 140);
+    expect(c.frame, (left: 0.0, top: 20.0, width: 330.0, height: 30.0));
+    root.layout(width: 350, height: 140);
+    root.layout(width: 330, height: 180);
+    expect((b.view as _View).frame.width, 330);
+    root.layout(width: 380, height: 180);
+    root.style.alignItems = .flexStart;
+    root.relayout();
+    expect(c.frame.width, 30);
+    c.text = 'Longer';
+    expect(c.frame.width, 60);
+  });
+
+  test('a failed resize can be retried at the original or requested size', () {
+    final root = createTree();
+    final a = root.label('One')..style.height = 20;
+    final b = root.label('Two')..style.height = 20;
+    root.layout(width: 200, height: 100);
+    for (final retry in [200.0, 300.0]) {
+      (b.view as _View).failNextFrame = true;
+      expect(() => root.layout(width: 300, height: 100), throwsStateError);
+      root.layout(width: retry, height: 100);
+      for (final element in [root, a, b]) {
+        expect((element.view as _View).frame.width, retry);
+        expect(element.frame.width, retry);
+      }
+    }
   });
 
   test('a clean relayout keeps native frames current after viewport changes', () {
