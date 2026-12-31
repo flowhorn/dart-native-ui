@@ -53,7 +53,7 @@ run_flutter() (
 
 run_appkit() (
   export EVAL_APPKIT="$out/direct.dylib" EVAL_OUTPUT="$out/appkit.json"
-  xcrun clang -O3 -fobjc-arc -dynamiclib -framework AppKit "$bench/appkit/baseline.m" -o "$EVAL_APPKIT"
+  xcrun clang -O3 -fobjc-arc -dynamiclib -framework AppKit "$bench/appkit/baseline.m" "$bench/appkit/gallery.m" -o "$EVAL_APPKIT"
   dart run "$bench/appkit/main.dart"
 )
 

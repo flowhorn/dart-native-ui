@@ -6,6 +6,8 @@ import 'package:native_ui_eval/labels.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_zero/native_ui_zero.dart';
 
+import 'gallery.dart';
+
 final _library = DynamicLibrary.open(Platform.environment['EVAL_APPKIT']!);
 final _measure = _library
     .lookupFunction<
@@ -221,6 +223,7 @@ Future<void> main() => runNativeUi(
       nativeUi: retained(drag, Operation.resize),
     );
     await diagnose(suite, labels);
+    await runGallery(suite, _library);
     suite.save(Platform.environment['EVAL_OUTPUT']!);
     window.close();
   },

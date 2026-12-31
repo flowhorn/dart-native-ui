@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:native_ui_eval/labels.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
+import 'package:native_ui_eval_flutter/gallery.dart';
 import 'package:native_ui_eval_flutter/scene.dart';
 
 Benchmark fixture(WidgetTester tester, Labels labels, Operation op, {required bool retained}) {
@@ -44,6 +45,13 @@ void main() {
       suite,
       baseline: (op) => fixture(tester, labels, op, retained: false),
       nativeUi: (op) => fixture(tester, labels, op, retained: true),
+    );
+    await tester.binding.setSurfaceSize(gallerySize);
+    await runGallery(
+      suite,
+      (root) => root == null
+          ? tester.pump(Duration.zero, EnginePhase.layout)
+          : tester.pumpWidget(root, phase: EnginePhase.layout),
     );
     suite.save(
       const String.fromEnvironment('EVAL_OUTPUT', defaultValue: 'build/eval/flutter.json'),

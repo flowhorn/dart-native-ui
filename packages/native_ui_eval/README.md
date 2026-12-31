@@ -33,8 +33,46 @@ implementation. A zero baseline yields a null ratio. p95 uses nearest rank.
 
 ## What the results mean
 
-Both sides build a column of 24-point rows with 14-point labels. Each pair
-runs the direct version first, then Native UI, with independent warmups.
+Each pair runs the direct version first, then Native UI, with independent
+warmups. The runners measure CPU work through layout. Window creation,
+startup, painting, GPU work and input dispatch are outside these tests.
+
+### Responsive controls page
+
+The [shared page](lib/gallery.dart) models the gallery’s Controls screen.
+It has a heading, two panels, 12 nested rows and an intrinsically sized
+status label. Each row reserves 25% of its inner width for the caption.
+The two panels share space equally and stack below 840 points. Together
+they contain two switches, two checkboxes, four sliders and four progress
+bars. This fixture excludes navigation, hidden pages and gallery decoration.
+`EVAL_ROWS` only changes the separate label column.
+
+| Workload | Timed work |
+| --- | --- |
+| `gallery/mount` | Create and lay out the 1032 × 500 page |
+| `gallery/resize` | Alternate between 1032 and 1232 points wide with panels side by side |
+| `gallery/stack` | Alternate between 1032 × 500 and 620 × 872, changing the flex axis |
+| `gallery/controls` | Programmatically change the last slider and meter between 25% and 75% |
+| `gallery/update` | Change those controls and the status text, including intrinsic text layout |
+
+- [Direct AppKit](benchmark/appkit/gallery.m) uses Objective-C frame arithmetic
+  and native controls. The retained version uses Yoga. Both versions verify
+  the nested native frames, control states and status after every sample.
+- [Direct Flutter](benchmark/flutter/lib/gallery.dart) uses Material widgets,
+  `Flex`, `Expanded`, `LayoutBuilder` and value listeners. The retained page
+  uses the gallery’s `MaterialRenderer` with a custom host layout callback.
+  Both versions check the rendered bounds and values of all controls, the
+  label count, and the status text and position. The Material environment
+  stays mounted outside the timer.
+- Flutter also records `gallery/resize/without-callback` under `diagnostics`.
+  It configures the same two-column layout once. Percentage widths still
+  resolve on every resize. Compare it with the Native UI side of
+  `gallery/resize` to see the cost of using a custom layout callback.
+  This diagnostic stays above the breakpoint throughout.
+
+### Label column
+
+Both sides build a column of 24-point rows with 14-point labels.
 
 | Workload | Timed work |
 | --- | --- |

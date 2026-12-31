@@ -5,6 +5,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.14.0
+  native_ui_flutter_material:
+    path: ../../../native_ui_flutter_material
   native_ui_eval:
     path: ../..
   native_ui_flutter:

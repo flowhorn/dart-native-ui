@@ -400,10 +400,11 @@ the host. The iOS app supplies its own window and view controller.
 ## Compare performance
 
 Run `tool/eval.sh flutter` or `tool/eval.sh appkit` for direct and Native UI
-versions of the same column. On macOS, use `tool/eval.sh flutter --release`
-to benchmark Flutter in a compiled release app. The [evaluation package](packages/native_ui_eval)
-records mount, resize and single-label update times, raw samples, medians and
-p95. Compare each host with its own baseline.
+versions of a label column and a responsive controls page. On macOS, use
+`tool/eval.sh all --release` for both release runners. The
+[evaluation package](packages/native_ui_eval) records raw samples, medians and
+p95 for mounting, resizing, stacking panels and updating controls and text.
+Compare each host with its own baseline.
 
 ## Verify
 

@@ -7,13 +7,14 @@ import 'package:flutter/widgets.dart';
 import 'package:native_ui_eval/labels.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 
+import 'gallery.dart';
 import 'scene.dart';
 
 /// Drive build and layout synchronously on the engine without waiting for
 /// vsync or sending any frames to the GPU.
 class _Surface {
-  _Surface(Labels labels) {
-    final bounds = BoxConstraints.tight(Size(Labels.wide, labels.height));
+  _Surface(Size size) {
+    final bounds = BoxConstraints.tight(size);
     view = RenderView(
       view: WidgetsBinding.instance.platformDispatcher.views.first,
       configuration: ViewConfiguration(logicalConstraints: bounds, physicalConstraints: bounds),
@@ -111,12 +112,14 @@ Future<void> main() async {
       samples: setting('EVAL_SAMPLES', 30),
       warmup: setting('EVAL_WARMUP', 5),
     );
-    final surface = _Surface(labels);
+    final surface = _Surface(Size(Labels.wide, labels.height));
     await labels.run(
       suite,
       baseline: (op) => surface.fixture(labels, op, retained: false),
       nativeUi: (op) => surface.fixture(labels, op, retained: true),
     );
+    final gallery = _Surface(gallerySize);
+    await runGallery(suite, gallery.pump);
     stdout.writeln('EVAL_JSON=${jsonEncode(suite)}');
     await stdout.flush();
     exit(0);
