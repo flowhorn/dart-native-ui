@@ -5,7 +5,7 @@ import 'package:native_ui_eval/gallery.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_zero/native_ui_zero.dart';
 
-Future<void> runGallery(EvalSuite suite, DynamicLibrary library) {
+Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
   final measure = library
       .lookupFunction<Double Function(Int32, Double, Bool), double Function(int, double, bool)>(
         'measurePage',
@@ -70,9 +70,63 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) {
     );
   }
 
-  return ControlsPage.run(
+  await ControlsPage.run(
     suite,
     baseline: (op) => fixture(op, retained: false),
     nativeUi: (op) => fixture(op, retained: true),
+  );
+
+  final prepareFeedback = library.lookupFunction<Void Function(), void Function()>(
+    'prepareFeedback',
+  );
+  final clearFeedback = library.lookupFunction<Void Function(), void Function()>('clearFeedback');
+  final measureFeedback = library
+      .lookupFunction<
+        Double Function(Pointer<Void>, Pointer<Void>, Double),
+        double Function(Pointer<Void>, Pointer<Void>, double)
+      >('measureFeedback');
+
+  Benchmark feedback({required bool retained}) {
+    NativeElement? tree;
+    Pointer<Void> slider = nullptr, progress = nullptr;
+    var callbacks = 0;
+    return Benchmark(
+      prepare: () {
+        if (!retained) return prepareFeedback();
+        final root = tree = NativeElement.root();
+        final meter = root.control(ProgressBar(value: 0.25));
+        final source = root.control(
+          Slider(
+            value: 0.25,
+            onChanged: (value) {
+              callbacks++;
+              meter.value = value;
+            },
+          ),
+        );
+        slider = (source.view as AppleView).handle;
+        progress = (meter.view as AppleView).handle;
+      },
+      sample: (i) {
+        final us = measureFeedback(slider, progress, i.isEven ? 0.75 : 0.25);
+        if (us < 0 || (retained && callbacks != i + 1)) {
+          throw StateError('Expected a single synchronous progress update at sample $i');
+        }
+        return us;
+      },
+      dispose: () {
+        if (retained) {
+          tree?.dispose();
+        } else {
+          clearFeedback();
+        }
+      },
+    );
+  }
+
+  await suite.compare(
+    'gallery/feedback',
+    baseline: feedback(retained: false),
+    nativeUi: feedback(retained: true),
   );
 }

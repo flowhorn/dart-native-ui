@@ -5,12 +5,14 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 
 import 'package:native_ui_core/apple.dart';
-import 'package:native_ui_core/native_ui_core.dart' show Sidebar;
+import 'package:native_ui_core/native_ui_core.dart';
 
 import 'bindings.dart' as ffi;
 
 export 'package:native_ui_core/apple.dart' show AppleView, AppleControl;
 export 'package:native_ui_core/native_ui_core.dart';
+
+part 'src/controls.dart';
 
 /// Creates AppKit views on the main thread of an existing application.
 final class AppKit extends ApplePlatform {
@@ -26,9 +28,9 @@ final class AppKit extends ApplePlatform {
         createGlass: ffi.createGlass,
         createLabel: ffi.createLabel,
         createButton: ffi.createButton,
-        createControl: ffi.createControl,
-        readValue: ffi.readValue,
-        writeValue: ffi.writeValue,
+        createControl: _createControl,
+        readValue: _readValue,
+        writeValue: _writeValue,
         retainView: ffi.retainView,
         attach: ffi.addSubview,
         setText: ffi.setText,

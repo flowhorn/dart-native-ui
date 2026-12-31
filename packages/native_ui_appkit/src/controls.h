@@ -136,14 +136,31 @@ void *nui_appkit_retain_view(NSView *view) {
   return (__bridge_retained void *)view;
 }
 
-static id decode(const char *json) {
-  NSData *data = [NSData dataWithBytes:json length:strlen(json)];
-  return [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil];
+// Keep in sync with ControlConfig in bindings.dart. Configuration buffers
+// are borrowed from the Dart arena only while creating the control.
+typedef struct { unichar *data; intptr_t length; } NUIString;
+typedef struct { NUIString *data; intptr_t length; } NUIStrings;
+typedef struct {
+  const char *kind;
+  double minimum, maximum, step;
+  intptr_t pages, divisions;
+  NUIString title, label, symbol, style, placeholder, purpose;
+  NUIStrings items, icons;
+  bool back;
+} NUIConfig;
+
+static NSString *nuiString(NUIString value) {
+  return value.data ? [NSString stringWithCharacters:value.data length:value.length] : nil;
 }
 
-void *nui_appkit_control(const char *json, Action callback, void *api) {
-  NSDictionary *config = decode(json);
-  NSString *kind = config[@"kind"];
+static NSArray<NSString *> *nuiStrings(NUIStrings list) {
+  NSMutableArray *values = [NSMutableArray arrayWithCapacity:list.length];
+  for (intptr_t i = 0; i < list.length; i++) [values addObject:nuiString(list.data[i])];
+  return values;
+}
+
+void *nui_appkit_create_control(const NUIConfig *config, Action callback, void *api) {
+  NSString *kind = @(config->kind);
   NSView *view;
   NUIAction *target = [NUIAction new];
   if (callback) {
@@ -154,7 +171,7 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
   target.kind = kind;
   if ([kind isEqual:@"action"] || [kind isEqual:@"icon"]) {
     NSButton *button = [NSButton buttonWithTitle:@"" target:nil action:NULL];
-    NSString *style = config[@"style"];
+    NSString *style = nuiString(config->style);
     if ([style isEqual:@"plain"]) {
       button.bordered = NO;
       button.contentTintColor = NSColor.controlAccentColor;
@@ -165,15 +182,15 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     }
     if ([kind isEqual:@"icon"]) {
       button.imagePosition = NSImageOnly;
-      button.accessibilityLabel = config[@"label"];
-      button.toolTip = config[@"label"];
-    } else if (config[@"symbol"]) {
+      button.accessibilityLabel = nuiString(config->label);
+      button.toolTip = button.accessibilityLabel;
+    } else if (config->symbol.data) {
       button.imagePosition = NSImageLeading;
-      button.image = [NSImage imageWithSystemSymbolName:config[@"symbol"] accessibilityDescription:nil];
+      button.image = [NSImage imageWithSystemSymbolName:nuiString(config->symbol) accessibilityDescription:nil];
     }
     view = button;
   } else if ([kind isEqual:@"toggleButton"] || [kind isEqual:@"disclosure"]) {
-    NSButton *button = [NSButton buttonWithTitle:config[@"title"] ?: @"" target:nil action:NULL];
+    NSButton *button = [NSButton buttonWithTitle:nuiString(config->title) ?: @"" target:nil action:NULL];
     [button setButtonType:NSButtonTypePushOnPushOff];
     if ([kind isEqual:@"disclosure"]) {
       button.bezelStyle = NSBezelStyleDisclosure;
@@ -182,8 +199,8 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     view = button;
   } else if ([kind isEqual:@"menu"]) {
     NSPopUpButton *menu = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:YES];
-    [menu addItemWithTitle:config[@"title"] ?: @""];
-    for (NSString *name in config[@"items"]) {
+    [menu addItemWithTitle:nuiString(config->title) ?: @""];
+    for (NSString *name in nuiStrings(config->items)) {
       NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:name action:@selector(changed:) keyEquivalent:@""];
       item.target = target;
       item.tag = menu.numberOfItems - 1;
@@ -195,7 +212,7 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     stack.orientation = NSUserInterfaceLayoutOrientationVertical;
     stack.alignment = NSLayoutAttributeLeading;
     stack.spacing = 6;
-    for (NSString *name in config[@"items"]) {
+    for (NSString *name in nuiStrings(config->items)) {
       NSButton *option = [NSButton radioButtonWithTitle:name target:target action:@selector(changed:)];
       option.tag = stack.arrangedSubviews.count;
       [stack addArrangedSubview:option];
@@ -212,7 +229,7 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
   } else if ([kind isEqual:@"discrete"]) {
     NSSlider *slider = [NSSlider new];
     slider.minValue = 0;
-    slider.maxValue = [config[@"divisions"] integerValue];
+    slider.maxValue = config->divisions;
     slider.numberOfTickMarks = slider.maxValue + 1;
     slider.allowsTickMarkValuesOnly = YES;
     slider.continuous = YES;
@@ -224,8 +241,8 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     view = label;
   } else if ([kind isEqual:@"combo"]) {
     NSComboBox *combo = [NSComboBox new];
-    [combo addItemsWithObjectValues:config[@"items"]];
-    combo.placeholderString = config[@"placeholder"];
+    [combo addItemsWithObjectValues:nuiStrings(config->items)];
+    combo.placeholderString = nuiString(config->placeholder);
     combo.completes = YES;
     [NSNotificationCenter.defaultCenter addObserver:target selector:@selector(comboSelected:)
         name:NSComboBoxSelectionDidChangeNotification object:combo];
@@ -250,26 +267,26 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     view = rating;
   } else if ([kind isEqual:@"pages"]) {
     NSMutableArray *labels = [NSMutableArray array];
-    NSInteger pages = [config[@"pages"] integerValue];
+    NSInteger pages = config->pages;
     for (NSInteger i = 1; i <= pages; i++) [labels addObject:@(i).stringValue];
     view = [NSSegmentedControl segmentedControlWithLabels:labels
         trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:NULL];
   } else if ([kind isEqual:@"slider"]) {
     NSSlider *slider = [NSSlider new];
-    slider.minValue = [config[@"min"] doubleValue];
-    slider.maxValue = [config[@"max"] doubleValue];
+    slider.minValue = config->minimum;
+    slider.maxValue = config->maximum;
     slider.continuous = YES;
     view = slider;
   } else if ([kind isEqual:@"stepper"]) {
     NSStepper *stepper = [NSStepper new];
-    stepper.minValue = [config[@"min"] doubleValue];
-    stepper.maxValue = [config[@"max"] doubleValue];
-    stepper.increment = [config[@"step"] doubleValue];
+    stepper.minValue = config->minimum;
+    stepper.maxValue = config->maximum;
+    stepper.increment = config->step;
     stepper.valueWraps = NO;
     view = stepper;
   } else if ([kind isEqual:@"sidebar"] || [kind isEqual:@"list"]) {
-    target.items = config[@"items"];
-    target.icons = config[@"icons"];
+    target.items = nuiStrings(config->items);
+    target.icons = nuiStrings(config->icons);
     NSTableView *table = [NSTableView new];
     table.headerView = nil;
     BOOL list = [kind isEqual:@"list"];
@@ -293,7 +310,7 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     NUINavigationBar *bar = [NUINavigationBar new];
     bar.orientation = NSUserInterfaceLayoutOrientationHorizontal;
     bar.alignment = NSLayoutAttributeCenterY;
-    if ([config[@"back"] boolValue]) {
+    if (config->back) {
       NSButton *back = [NSButton buttonWithTitle:@"Back" target:target action:@selector(changed:)];
       back.image = [NSImage imageWithSystemSymbolName:@"chevron.backward" accessibilityDescription:nil];
       back.imagePosition = NSImageLeading;
@@ -305,11 +322,11 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
     [bar addArrangedSubview:bar.heading];
     view = bar;
   } else if ([kind isEqual:@"segments"] || [kind isEqual:@"tabs"]) {
-    view = [NSSegmentedControl segmentedControlWithLabels:config[@"items"]
+    view = [NSSegmentedControl segmentedControlWithLabels:nuiStrings(config->items)
         trackingMode:NSSegmentSwitchTrackingSelectOne target:nil action:NULL];
   } else if ([kind isEqual:@"picker"]) {
     NSPopUpButton *picker = [[NSPopUpButton alloc] initWithFrame:NSZeroRect pullsDown:NO];
-    [picker addItemsWithTitles:config[@"items"]];
+    [picker addItemsWithTitles:nuiStrings(config->items)];
     view = picker;
   } else if ([kind isEqual:@"calendar"]) {
     NSDatePicker *picker = [NSDatePicker new];
@@ -350,8 +367,8 @@ void *nui_appkit_control(const char *json, Action callback, void *api) {
   } else if ([kind isEqual:@"text"] || [kind isEqual:@"secure"] || [kind isEqual:@"search"]) {
     NSTextField *field = [kind isEqual:@"secure"] ? [NSSecureTextField new] :
         [kind isEqual:@"search"] ? [NSSearchField new] : [NSTextField new];
-    configureField(field, config[@"purpose"]);
-    field.placeholderString = config[@"placeholder"];
+    configureField(field, nuiString(config->purpose));
+    field.placeholderString = nuiString(config->placeholder);
     field.usesSingleLineMode = YES;
     field.bezelStyle = NSTextFieldRoundedBezel;
     [NSNotificationCenter.defaultCenter addObserver:target selector:@selector(changed:)
@@ -402,82 +419,94 @@ static NSSize nuiSize(NSView *view) {
 #define IS(type) [view isKindOfClass:type.class]
 #define AS(type) ((type *)view)
 
-void nui_appkit_write(NSView *view, const char *json) {
-  id value = decode(json);
+// Range controls all implement doubleValue, including NSProgressIndicator.
+void nui_appkit_write_double(id view, double value) {
+  [view setDoubleValue:value];
+}
+
+double nui_appkit_read_double(id view) {
+  return [view doubleValue];
+}
+
+void nui_appkit_write_integer(NSView *view, int64_t value) {
   NUIAction *target = targetFor(view);
-  if ([target.kind isEqual:@"menu"]) target.selection = [value integerValue];
+  if ([target.kind isEqual:@"menu"]) target.selection = value;
   else if ([target.kind isEqual:@"radio"]) {
-    target.selection = [value integerValue];
+    target.selection = value;
     for (NSButton *option in AS(NSStackView).arrangedSubviews)
-      option.state = option.tag == target.selection ? NSControlStateValueOn : NSControlStateValueOff;
-  } else if ([target.kind isEqual:@"action"]) AS(NSButton).title = value;
+      option.state = option.tag == value ? NSControlStateValueOn : NSControlStateValueOff;
+  } else if (target.items) {
+    NSTableView *table = AS(NSScrollView).documentView;
+    target.selecting = YES;
+    [table selectRowIndexes:[NSIndexSet indexSetWithIndex:value] byExtendingSelection:NO];
+    target.selecting = NO;
+  } else if (IS(NSColorWell)) {
+    AS(NSColorWell).color = [NSColor colorWithSRGBRed:nuiChannel(value, 16)
+        green:nuiChannel(value, 8) blue:nuiChannel(value, 0) alpha:1];
+  } else if (IS(NSSwitch)) AS(NSSwitch).state = value ? NSControlStateValueOn : NSControlStateValueOff;
+  else if (IS(NSSegmentedControl)) AS(NSSegmentedControl).selectedSegment = value;
+  else if (IS(NSPopUpButton)) [AS(NSPopUpButton) selectItemAtIndex:value];
+  else if (IS(NSDatePicker)) AS(NSDatePicker).dateValue = [NSDate dateWithTimeIntervalSince1970:value / 1000.0];
+  else if (IS(NSButton)) AS(NSButton).state = value ? NSControlStateValueOn : NSControlStateValueOff;
+  else if (IS(NSProgressIndicator)) {
+    target.running = value != 0;
+    if (value) [AS(NSProgressIndicator) startAnimation:nil];
+    else [AS(NSProgressIndicator) stopAnimation:nil];
+  } else AS(NSControl).integerValue = value;
+}
+
+int64_t nui_appkit_read_integer(NSView *view) {
+  NUIAction *target = targetFor(view);
+  if ([target.kind isEqual:@"radio"] || [target.kind isEqual:@"menu"]) return target.selection;
+  if (target.items) return ((NSTableView *)AS(NSScrollView).documentView).selectedRow;
+  if (IS(NSColorWell)) {
+    NSColor *color = [AS(NSColorWell).color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
+    return nuiRGB(color.redComponent, color.greenComponent, color.blueComponent).integerValue;
+  }
+  if (IS(NSSwitch)) return AS(NSSwitch).state == NSControlStateValueOn;
+  if (IS(NSSegmentedControl)) return AS(NSSegmentedControl).selectedSegment;
+  if (IS(NSPopUpButton)) return AS(NSPopUpButton).indexOfSelectedItem;
+  if (IS(NSButton)) return AS(NSButton).state == NSControlStateValueOn;
+  if (IS(NSDatePicker)) return llround(AS(NSDatePicker).dateValue.timeIntervalSince1970 * 1000);
+  if (IS(NSProgressIndicator)) return target.running;
+  return AS(NSControl).integerValue;
+}
+
+void nui_appkit_write_string(NSView *view, const unichar *data, intptr_t length) {
+  NSString *value = [NSString stringWithCharacters:data length:length];
+  NUIAction *target = targetFor(view);
+  if ([target.kind isEqual:@"action"]) AS(NSButton).title = value;
   else if ([target.kind isEqual:@"icon"]) {
     target.symbol = value;
     AS(NSButton).image = [NSImage imageWithSystemSymbolName:value accessibilityDescription:nil];
-  } else if (target.items) {
-    NSTableView *table = AS(NSScrollView).documentView;
-    targetFor(view).selecting = YES;
-    [table selectRowIndexes:[NSIndexSet indexSetWithIndex:[value integerValue]] byExtendingSelection:NO];
-    targetFor(view).selecting = NO;
   } else if (IS(NUINavigationBar)) AS(NUINavigationBar).heading.stringValue = value;
   else if (IS(NSTextField)) {
     target.selecting = YES;
     AS(NSTextField).stringValue = value;
     target.selecting = NO;
-  }
-  else if (IS(NSScrollView)) ((NSTextView *)AS(NSScrollView).documentView).string = value;
-  else if (IS(NSColorWell)) {
-    NSInteger rgb = [value integerValue];
-    AS(NSColorWell).color = [NSColor colorWithSRGBRed:nuiChannel(rgb, 16)
-        green:nuiChannel(rgb, 8) blue:nuiChannel(rgb, 0) alpha:1];
-  }
-  else if (IS(NSSwitch)) AS(NSSwitch).state = [value boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-  else if (IS(NSSegmentedControl)) AS(NSSegmentedControl).selectedSegment = [value integerValue];
-  else if (IS(NSPopUpButton)) [AS(NSPopUpButton) selectItemAtIndex:[value integerValue]];
-  else if (IS(NSDatePicker)) AS(NSDatePicker).dateValue = [NSDate dateWithTimeIntervalSince1970:[value doubleValue]/1000];
-  else if (IS(NSButton)) AS(NSButton).state = [value boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
-  else if (IS(NSProgressIndicator)) {
-    NSProgressIndicator *progress = AS(NSProgressIndicator);
-    if (!progress.indeterminate) progress.doubleValue = [value doubleValue];
-    else {
-      targetFor(view).running = [value boolValue];
-      if ([value boolValue]) [progress startAnimation:nil];
-      else [progress stopAnimation:nil];
-    }
-  } else if (IS(NSImageView)) {
-    targetFor(view).symbol = value;
+  } else if (IS(NSScrollView)) ((NSTextView *)AS(NSScrollView).documentView).string = value;
+  else if (IS(NSImageView)) {
+    target.symbol = value;
     AS(NSImageView).image = [NSImage imageWithSystemSymbolName:value accessibilityDescription:value];
-  } else AS(NSControl).doubleValue = [value doubleValue];
+  }
 }
 
-char *nui_appkit_read(NSView *view) {
-  id value;
+NUIString nui_appkit_read_string(NSView *view) {
+  NSString *value = nil;
   NUIAction *target = targetFor(view);
-  if ([target.kind isEqual:@"radio"] || [target.kind isEqual:@"menu"]) value = @(target.selection);
-  else if ([target.kind isEqual:@"action"]) value = AS(NSButton).title;
-  else if ([target.kind isEqual:@"icon"]) value = target.symbol;
-  else if ([target.kind isEqual:@"level"]) value = @(AS(NSLevelIndicator).doubleValue);
-  else if ([target.kind isEqual:@"discrete"]) value = @(AS(NSSlider).integerValue);
-  else if (target.items) value = @(((NSTableView *)AS(NSScrollView).documentView).selectedRow);
+  if ([target.kind isEqual:@"action"]) value = AS(NSButton).title;
+  else if ([target.kind isEqual:@"icon"] || IS(NSImageView)) value = target.symbol;
   else if (IS(NUINavigationBar)) value = AS(NUINavigationBar).heading.stringValue;
   else if (IS(NSTextField)) value = AS(NSTextField).stringValue;
   else if (IS(NSScrollView)) value = ((NSTextView *)AS(NSScrollView).documentView).string;
-  else if (IS(NSLevelIndicator)) value = @(AS(NSLevelIndicator).integerValue);
-  else if (IS(NSColorWell)) {
-    NSColor *color = [AS(NSColorWell).color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    value = nuiRGB(color.redComponent, color.greenComponent, color.blueComponent);
-  }
-  else if (IS(NSSwitch)) value = @(AS(NSSwitch).state == NSControlStateValueOn);
-  else if (IS(NSSegmentedControl)) value = @(AS(NSSegmentedControl).selectedSegment);
-  else if (IS(NSPopUpButton)) value = @(AS(NSPopUpButton).indexOfSelectedItem);
-  else if (IS(NSButton)) value = @(AS(NSButton).state == NSControlStateValueOn);
-  else if (IS(NSDatePicker)) value = @(AS(NSDatePicker).dateValue.timeIntervalSince1970 * 1000);
-  else if (IS(NSProgressIndicator)) value = AS(NSProgressIndicator).indeterminate
-      ? @(targetFor(view).running) : @(AS(NSProgressIndicator).doubleValue);
-  else if (IS(NSImageView)) value = targetFor(view).symbol;
-  else value = @(AS(NSControl).doubleValue);
-  NSData *data = [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil];
-  return data ? strndup(data.bytes, data.length) : NULL;
+  if (!value) return (NUIString){0};
+
+  // Return an owned copy, even for an empty string. NULL indicates failure.
+  NSUInteger length = value.length;
+  unichar *data = malloc(MAX(1, length) * sizeof(unichar));
+  if (!data) return (NUIString){0};
+  [value getCharacters:data range:NSMakeRange(0, length)];
+  return (NUIString){data, (intptr_t)length};
 }
 #undef IS
 #undef AS

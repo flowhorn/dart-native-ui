@@ -38,7 +38,7 @@ Future<void> main() => runNativeUi(
     for (final hint in AutofillHint.values) {
       roundTrip(AutofillField(hint), 'Test');
     }
-    roundTrip(const TextField(), 'Zoë 🌲');
+    roundTrip(const TextField(), 'Zoë 🌲\u0000after');
     roundTrip(const SecureField(), 'abc');
     roundTrip(const SearchField(), 'Arts');
     roundTrip(const TextArea(), 'First line\nSecond line');
@@ -56,7 +56,7 @@ Future<void> main() => runNativeUi(
     roundTrip(ColorWell(value: 0xFFA933), 0x1042CF);
     roundTrip(TimePicker(value: DateTime(2026, 2, 1, 8)), DateTime(2026, 2, 1, 13, 30));
     roundTrip(DateTimePicker(value: DateTime(2026, 1)), DateTime(2026, 6, 30, 12));
-    roundTrip(Sidebar(['One', 'Two']), 1);
+    roundTrip(Sidebar(['One', 'Two'], icons: ['star', 'heart']), 1);
     roundTrip(NavigationBar('Library'), 'Books');
     roundTrip(TabBar(['Library', 'Settings']), 1);
     roundTrip(const Toggle(), true);
@@ -66,8 +66,21 @@ Future<void> main() => runNativeUi(
     roundTrip(DatePicker(value: DateTime(2026, 1, 1)), DateTime(2026, 6, 30));
     roundTrip(const ActivityIndicator(), false);
     roundTrip(const SymbolImage('heart'), 'star');
-    roundTrip(Slider(min: -10, max: 10, value: 0), 7.0);
+    roundTrip(Slider(min: -10, max: 10, value: 0), -1.23456789012345);
     roundTrip(ProgressBar(value: 0.1), 0.75);
+
+    var events = 0;
+    final slider = root.control(Slider(onChanged: (_) => events++));
+    slider.value = 0.5;
+    for (final invalid in [double.nan, double.infinity, -1.0, 1.1]) {
+      try {
+        slider.value = invalid;
+        throw StateError('Accepted invalid slider value $invalid');
+      } on RangeError {
+        check(slider.value == 0.5, 'Invalid write changed slider');
+      }
+    }
+    check(events == 0, 'Programmatic writes fired onChanged');
   },
   onReady: (window) {
     for (final element in window.root.children) {

@@ -159,3 +159,48 @@ void clearPage(void) {
   meter = nil;
   page = nil;
 }
+
+// Exercise normal AppKit target/action dispatch on both sides. The slider
+// position is already set when the timer starts, as it would be in a drag.
+@interface FeedbackTarget : NSObject
+@property(nonatomic, strong) NSProgressIndicator *progress;
+- (void)changed:(NSSlider *)sender;
+@end
+@implementation FeedbackTarget
+- (void)changed:(NSSlider *)sender {
+  self.progress.doubleValue = sender.doubleValue;
+}
+@end
+
+static FeedbackTarget *feedback;
+static NSSlider *source;
+
+void prepareFeedback(void) {
+  feedback = [FeedbackTarget new];
+  feedback.progress = [NSProgressIndicator new];
+  feedback.progress.indeterminate = NO;
+  feedback.progress.maxValue = 1;
+  feedback.progress.doubleValue = 0.25;
+  source = [NSSlider sliderWithValue:0.25 minValue:0 maxValue:1 target:feedback
+                             action:@selector(changed:)];
+}
+
+double measureFeedback(void *sliderHandle, void *progressHandle, double value) {
+  @autoreleasepool {
+    NSSlider *slider = sliderHandle ? (__bridge NSSlider *)sliderHandle : source;
+    NSProgressIndicator *progress = progressHandle ?
+        (__bridge NSProgressIndicator *)progressHandle : feedback.progress;
+    slider.doubleValue = value;
+    if (progress.doubleValue == value) return -1;
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    BOOL sent = [slider sendAction:slider.action to:slider.target];
+    uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    if (!sent || progress.doubleValue != value) return -1;
+    return elapsed / 1000.0;
+  }
+}
+
+void clearFeedback(void) {
+  source = nil;
+  feedback = nil;
+}

@@ -33,5 +33,23 @@ Each create function returns a retained object. Release it once, before
 closing any callback used by the object.
 
 Use the shared control descriptions with `kit.control(Slider(value: 0.5))`.
+
+AppKit passes control configuration and values through typed FFI. The managed
+`control`, `value` and synchronous `onChanged` APIs are unchanged. Rebuild the
+native asset and restart the host when upgrading from the JSON bridge.
+
+If you import `bindings.dart` directly, pass a zero-initialized `ControlConfig`
+to `createControl`. AppKit copies configuration data during the call. Replace
+the old `readValue` and `writeValue` calls with the matching pair for the control.
+
+| Control value | Raw bindings | Representation |
+| --- | --- | --- |
+| Range | `readDouble`, `writeDouble` | Double |
+| Integer, boolean, date | `readInteger`, `writeInteger` | Signed 64-bit integer, 0 or 1, or milliseconds since epoch |
+| Text | `readString`, `writeString` | UTF-16 data and length in code units |
+
+Free the data pointer returned by `readString` with `malloc.free` after copying
+it. A null pointer signals an error. Write buffers are borrowed for the call.
+
 For generated native classes and methods, import the optional
 [native_ui_appkit_sdk](../native_ui_appkit_sdk) package.

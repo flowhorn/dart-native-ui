@@ -2,7 +2,6 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:ffi';
 
 import 'package:ffi/ffi.dart';
@@ -40,9 +39,9 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
     }
   }
 
-  final Handle Function(Pointer<Utf8>, Action) _createControl;
-  final Pointer<Utf8> Function(Handle) _readValue;
-  final void Function(Handle, Pointer<Utf8>) _writeValue;
+  final Handle Function(Control<Object?>, Action) _createControl;
+  final Object Function(Handle, Control<Object?>) _readValue;
+  final void Function(Handle, Object?) _writeValue;
   final Handle Function(Handle) _retainView;
 
   final Handle Function() _createContainer;
@@ -84,17 +83,15 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
 
   @override
   AppleControl<T> control<T>(Control<T> spec) {
-    final config = jsonEncode({'kind': spec.kind, ...spec.options});
     final changed = spec.onChanged;
     final view = _interactive<AppleControl<T>>(
       changed == null ? null : (view) => changed(view.value),
-      (action) => using((arena) {
-        final handle = _createControl(
-          config.toNativeUtf8(allocator: arena),
-          action?.nativeFunction ?? nullptr,
-        );
-        return AppleControl._(this, handle, action, spec);
-      }),
+      (action) => AppleControl._(
+        this,
+        _createControl(spec, action?.nativeFunction ?? nullptr),
+        action,
+        spec,
+      ),
     );
     try {
       view.value = spec.initial;
@@ -227,28 +224,11 @@ final class AppleControl<T> extends AppleView implements ControlView<T> {
   final Control<T> spec;
 
   @override
-  T get value {
-    final pointer = _platform._readValue(handle);
-    if (pointer == nullptr) throw StateError('Cannot read ${spec.kind}');
-    try {
-      final raw = jsonDecode(pointer.toDartString());
-      if (spec is Control<bool>) {
-        return (raw == true || raw == 1) as T;
-      }
-      if (spec is TemporalControl) {
-        return DateTime.fromMillisecondsSinceEpoch((raw as num).round()) as T;
-      }
-      if (spec is RangeControl) return (raw as num).toDouble() as T;
-      return raw as T;
-    } finally {
-      malloc.free(pointer);
-    }
-  }
+  T get value => _platform._readValue(handle, spec) as T;
 
   @override
   set value(T next) {
     spec.validate(next);
-    final json = jsonEncode(next is DateTime ? next.millisecondsSinceEpoch : next);
-    using((arena) => _platform._writeValue(handle, json.toNativeUtf8(allocator: arena)));
+    _platform._writeValue(handle, next);
   }
 }

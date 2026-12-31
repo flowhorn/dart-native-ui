@@ -35,7 +35,7 @@ implementation. A zero baseline yields a null ratio. p95 uses nearest rank.
 
 Each pair runs the direct version first, then Native UI, with independent
 warmups. The runners measure CPU work through layout. Window creation,
-startup, painting, GPU work and input dispatch are outside these tests.
+startup, painting, GPU work and OS input delivery are outside these tests.
 
 ### Responsive controls page
 
@@ -54,10 +54,16 @@ bars. This fixture excludes navigation, hidden pages and gallery decoration.
 | `gallery/stack` | Alternate between 1032 × 500 and 620 × 872, changing the flex axis |
 | `gallery/controls` | Programmatically change the last slider and meter between 25% and 75% |
 | `gallery/update` | Change those controls and the status text, including intrinsic text layout |
+| `gallery/feedback` (AppKit) | Dispatch a slider action, read its value and write it to a progress bar |
 
 - [Direct AppKit](benchmark/appkit/gallery.m) uses Objective-C frame arithmetic
   and native controls. The retained version uses Yoga. Both versions verify
   the nested native frames, control states and status after every sample.
+- `gallery/feedback` isolates a pair of controls without a window or layout.
+  It sets the slider before timing `sendAction:to:` and checks the meter
+  immediately on return. Direct AppKit uses an Objective-C target. Native UI
+  uses a normal Dart `onChanged` callback and verifies it ran exactly once.
+  This measures synchronous dispatch and value transfer, excluding drawing.
 - [Direct Flutter](benchmark/flutter/lib/gallery.dart) uses Material widgets,
   `Flex`, `Expanded`, `LayoutBuilder` and value listeners. The retained page
   uses the gallery’s `MaterialRenderer` and shared `root.layoutBuilder` API.
