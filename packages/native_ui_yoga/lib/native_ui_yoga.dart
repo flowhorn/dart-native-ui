@@ -20,15 +20,18 @@ extension YogaStyles on LayoutStyle {
 }
 
 final class _YogaNode implements LayoutNode {
-  _YogaNode(this.view, bool leaf) {
-    node = YogaNode(measure: leaf ? _measure : null);
+  _YogaNode(this.view, this._leaf) {
+    node = YogaNode(measure: _leaf ? _measure : null);
   }
 
   final NativeView view;
+  final bool _leaf;
   late final YogaNode node;
   _YogaNode? _parent;
   final _children = <_YogaNode>[];
   ViewFrame? _applied;
+  ViewSize? _viewport;
+  bool _measured = false;
 
   @override
   List<LayoutStyle> get children => UnmodifiableListView(_children);
@@ -53,29 +56,49 @@ final class _YogaNode implements LayoutNode {
 
   @override
   void markDirty({void Function()? relayout}) {
+    // A constrained leaf that Yoga never measured has no intrinsic size in
+    // the cache. New constraints can still measure its current text later.
+    if (!_measured && relayout != null && _applied != null) {
+      var root = this;
+      while (root._parent != null) {
+        root = root._parent!;
+      }
+      if (!root.node.isDirty && !root.node.hasNewLayout) return;
+    }
     node.markDirty();
     relayout?.call();
   }
 
   @override
   void layout(double width, double height) {
+    final size = (width: width, height: height);
+    if (_viewport == size && !node.isDirty && !node.hasNewLayout) return;
     node.calculateLayout(width: width, height: height);
     _apply();
+    _viewport = size;
   }
 
   void _apply() {
+    // Check layout flags only where they can prune a subtree. On leaves,
+    // reading and clearing the flag adds two bridge calls per resize.
+    if (!_leaf && _applied != null && !node.hasNewLayout) return;
     final next = frame;
     if (_applied != next) {
       view.frame = next;
       _applied = next;
     }
-    if (next.width == 0 && next.height == 0) return;
-    for (final child in _children) {
-      child._apply();
+    if (_leaf) return;
+    if (next.width != 0 || next.height != 0) {
+      for (final child in _children) {
+        child._apply();
+      }
     }
+    // A failed write must remain eligible for retry.
+    node.markLayoutSeen();
   }
 
   YogaSize _measure(YogaConstraints constraints) {
+    _measured = true;
     final size = view.intrinsicSize;
     double fit(double desired, double limit, YogaMeasureMode mode) => switch (mode) {
       .undefined => desired,

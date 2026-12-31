@@ -27,6 +27,8 @@ class _Length {
 class _Edges {
   final values = <LayoutEdge, _Length>{};
 
+  bool get hasPercentage => values.values.any((edge) => edge.percent);
+
   f.EdgeInsets resolve(double width, f.TextDirection direction) {
     final rtl = direction == f.TextDirection.rtl;
     double side(LayoutEdge edge, LayoutEdge axis, [LayoutEdge? logical]) =>
@@ -176,78 +178,114 @@ final class _FlutterLayoutNode implements LayoutNode {
 
   bool get _row => flexDirection == .row || flexDirection == .rowReverse;
 
-  f.Widget buildChildren() => f.LayoutBuilder(
-    builder: (context, bounds) {
-      final text = switch (direction) {
-        .inherit => f.Directionality.maybeOf(context) ?? f.TextDirection.ltr,
-        .ltr => f.TextDirection.ltr,
-        .rtl => f.TextDirection.rtl,
-      };
-      final padding = _padding.resolve(bounds.maxWidth, text);
-      final inner = bounds.deflate(padding);
-      final axis = _row ? f.Axis.horizontal : f.Axis.vertical;
-      final main = _row ? inner.maxWidth : inner.maxHeight;
-      final cross = _row ? inner.maxHeight : inner.maxWidth;
-      final wrap = flexWrap != .noWrap;
-      final reverseRows = (flexDirection == .rowReverse) != (!_row && flexWrap == .wrapReverse);
-      final reverseColumns =
-          (flexDirection == .columnReverse) != (_row && flexWrap == .wrapReverse);
-      final horizontal = reverseRows
-          ? (text == f.TextDirection.ltr ? f.TextDirection.rtl : f.TextDirection.ltr)
-          : text;
-      final vertical = reverseColumns ? f.VerticalDirection.up : f.VerticalDirection.down;
-      double gapFor(LayoutGutter gutter, double max) =>
-          (_gap[gutter] ?? _gap[LayoutGutter.all])?.resolve(max) ?? 0;
-      final spacing = gapFor(_row ? .column : .row, main);
-      final visible = children.where((child) => child.display != .none).toList();
-      final growing = visible.any((child) => child.flexGrow > 0);
-      final widgets = [
-        for (final child in visible) _item(child, inner, text, wrap: wrap, growing: growing),
-      ];
-      final content = wrap
-          ? f.Wrap(
-              direction: axis,
-              textDirection: horizontal,
-              verticalDirection: vertical,
-              spacing: spacing,
-              runSpacing: gapFor(_row ? .row : .column, cross),
-              alignment: _wrapAlignment(justifyContent.name),
-              runAlignment: _wrapAlignment(alignContent.name),
-              crossAxisAlignment: switch (alignItems) {
-                .center => f.WrapCrossAlignment.center,
-                .flexEnd => f.WrapCrossAlignment.end,
-                _ => f.WrapCrossAlignment.start,
-              },
-              children: widgets,
-            )
-          : f.Flex(
-              direction: axis,
-              textDirection: horizontal,
-              verticalDirection: vertical,
-              mainAxisSize: main.isFinite ? f.MainAxisSize.max : f.MainAxisSize.min,
-              mainAxisAlignment: switch (justifyContent) {
-                .flexStart => f.MainAxisAlignment.start,
-                .flexEnd => f.MainAxisAlignment.end,
-                .center => f.MainAxisAlignment.center,
-                .spaceBetween => f.MainAxisAlignment.spaceBetween,
-                .spaceEvenly => f.MainAxisAlignment.spaceEvenly,
-                .spaceAround => f.MainAxisAlignment.spaceAround,
-              },
-              crossAxisAlignment: switch (alignItems) {
-                .stretch when cross.isFinite => f.CrossAxisAlignment.stretch,
-                .center => f.CrossAxisAlignment.center,
-                .flexEnd => f.CrossAxisAlignment.end,
-                .baseline when _row => f.CrossAxisAlignment.baseline,
-                _ => f.CrossAxisAlignment.start,
-              },
-              textBaseline: f.TextBaseline.alphabetic,
-              spacing: spacing,
-              children: widgets,
-            );
-      final padded = f.Padding(padding: padding, child: content);
-      return direction == .inherit ? padded : f.Directionality(textDirection: text, child: padded);
-    },
-  );
+  // These styles use the parent's numeric constraints when constructing
+  // wrappers. Flex and Wrap handle other size changes in their render objects.
+  bool get _needsParentSize =>
+      _width?.percent == true ||
+      _height?.percent == true ||
+      _flexBasis?.percent == true ||
+      _minWidth?.percent == true ||
+      _minHeight?.percent == true ||
+      _maxWidth != null ||
+      _maxHeight != null ||
+      alignSelf == .stretch ||
+      _margin.hasPercentage;
+
+  f.Widget buildChildren() {
+    final visible = children.where((child) => child.display != .none).toList();
+    final growing = visible.any((child) => child.flexGrow > 0);
+    final responsive =
+        _padding.hasPercentage ||
+        _gap.values.any((gap) => gap.percent) ||
+        visible.any((child) => child._needsParentSize);
+    final views = [for (final child in visible) child.view._widget()];
+    // Cache widget identity only for this builder's lifetime. Relayout,
+    // renderer changes and structural edits install a fresh builder.
+    f.Widget? cached;
+    f.TextDirection? cachedDirection;
+    return f.LayoutBuilder(
+      builder: (context, bounds) {
+        final text = switch (direction) {
+          .inherit => f.Directionality.maybeOf(context) ?? f.TextDirection.ltr,
+          .ltr => f.TextDirection.ltr,
+          .rtl => f.TextDirection.rtl,
+        };
+        final reusable = !responsive && bounds.hasBoundedWidth && bounds.hasBoundedHeight;
+        if (reusable && cachedDirection == text && cached != null) return cached!;
+        final padding = _padding.resolve(bounds.maxWidth, text);
+        final inner = bounds.deflate(padding);
+        final axis = _row ? f.Axis.horizontal : f.Axis.vertical;
+        final main = _row ? inner.maxWidth : inner.maxHeight;
+        final cross = _row ? inner.maxHeight : inner.maxWidth;
+        final wrap = flexWrap != .noWrap;
+        final reverseRows = (flexDirection == .rowReverse) != (!_row && flexWrap == .wrapReverse);
+        final reverseColumns =
+            (flexDirection == .columnReverse) != (_row && flexWrap == .wrapReverse);
+        final horizontal = reverseRows
+            ? (text == f.TextDirection.ltr ? f.TextDirection.rtl : f.TextDirection.ltr)
+            : text;
+        final vertical = reverseColumns ? f.VerticalDirection.up : f.VerticalDirection.down;
+        double gapFor(LayoutGutter gutter, double max) =>
+            (_gap[gutter] ?? _gap[LayoutGutter.all])?.resolve(max) ?? 0;
+        final spacing = gapFor(_row ? .column : .row, main);
+        final widgets = [
+          for (final (i, child) in visible.indexed)
+            _item(child, views[i], inner, text, wrap: wrap, growing: growing),
+        ];
+        final content = wrap
+            ? f.Wrap(
+                direction: axis,
+                textDirection: horizontal,
+                verticalDirection: vertical,
+                spacing: spacing,
+                runSpacing: gapFor(_row ? .row : .column, cross),
+                alignment: _wrapAlignment(justifyContent.name),
+                runAlignment: _wrapAlignment(alignContent.name),
+                crossAxisAlignment: switch (alignItems) {
+                  .center => f.WrapCrossAlignment.center,
+                  .flexEnd => f.WrapCrossAlignment.end,
+                  _ => f.WrapCrossAlignment.start,
+                },
+                children: widgets,
+              )
+            : f.Flex(
+                direction: axis,
+                textDirection: horizontal,
+                verticalDirection: vertical,
+                mainAxisSize: main.isFinite ? f.MainAxisSize.max : f.MainAxisSize.min,
+                mainAxisAlignment: switch (justifyContent) {
+                  .flexStart => f.MainAxisAlignment.start,
+                  .flexEnd => f.MainAxisAlignment.end,
+                  .center => f.MainAxisAlignment.center,
+                  .spaceBetween => f.MainAxisAlignment.spaceBetween,
+                  .spaceEvenly => f.MainAxisAlignment.spaceEvenly,
+                  .spaceAround => f.MainAxisAlignment.spaceAround,
+                },
+                crossAxisAlignment: switch (alignItems) {
+                  .stretch when cross.isFinite => f.CrossAxisAlignment.stretch,
+                  .center => f.CrossAxisAlignment.center,
+                  .flexEnd => f.CrossAxisAlignment.end,
+                  .baseline when _row => f.CrossAxisAlignment.baseline,
+                  _ => f.CrossAxisAlignment.start,
+                },
+                textBaseline: f.TextBaseline.alphabetic,
+                spacing: spacing,
+                children: widgets,
+              );
+        final padded = padding == f.EdgeInsets.zero
+            ? content
+            : f.Padding(padding: padding, child: content);
+        final result = direction == .inherit
+            ? padded
+            : f.Directionality(textDirection: text, child: padded);
+        if (reusable) {
+          cachedDirection = text;
+          cached = result;
+        }
+        return result;
+      },
+    );
+  }
 
   f.WrapAlignment _wrapAlignment(String name) => switch (name) {
     'center' => f.WrapAlignment.center,
@@ -260,6 +298,7 @@ final class _FlutterLayoutNode implements LayoutNode {
 
   f.Widget _item(
     _FlutterLayoutNode child,
+    f.Widget item,
     f.BoxConstraints bounds,
     f.TextDirection text, {
     required bool wrap,
@@ -289,14 +328,15 @@ final class _FlutterLayoutNode implements LayoutNode {
       minHeight: minH.clamp(0, limitH),
       maxHeight: limitH,
     );
-    f.Widget item = child.view._widget();
     if (child.aspectRatio case final ratio?) {
       item = f.AspectRatio(aspectRatio: ratio, child: item);
     }
     if (width != null || height != null) {
       item = f.SizedBox(width: width, height: height, child: item);
     }
-    item = f.ConstrainedBox(constraints: limits, child: item);
+    if (limits != const f.BoxConstraints()) {
+      item = f.ConstrainedBox(constraints: limits, child: item);
+    }
     final align = child.alignSelf == .auto ? alignItems : child.alignSelf;
     final crossLimit = _row ? limitH : limitW;
     final crossExtent = _row ? maxH : maxW;
@@ -324,7 +364,7 @@ final class _FlutterLayoutNode implements LayoutNode {
         child: item,
       );
     }
-    item = f.Padding(padding: margin, child: item);
+    if (margin != f.EdgeInsets.zero) item = f.Padding(padding: margin, child: item);
     final flex = child.flexGrow > 0
         ? child.flexGrow
         : growing

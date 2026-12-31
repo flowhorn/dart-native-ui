@@ -66,16 +66,16 @@ measurement boundaries. Repeat on an idle machine before drawing conclusions.
 ## Diagnose an AppKit update
 
 The fixed-height, stretched rows keep their dimensions when text changes.
-AppKit can set the final field's string directly. Native UI also invalidates
-the leaf, calculates layout and checks the frames, which keeps content-sized
-layouts correct when a label grows. The AppKit report includes three
-independently sampled diagnostics.
+Both implementations set the final field’s string and verify it after timing.
+Yoga has never needed to measure these labels, so Native UI can skip layout
+while the root is clean. Content-sized labels still invalidate their cached
+measurements and reflow. The report also includes three independent diagnostics.
 
 | Metric | Timed work |
 | --- | --- |
 | `view-text` | Dart view setter, UTF-8 conversion, FFI and the AppKit write |
-| `yoga` | Mark the leaf dirty and calculate from the root, after an untimed text change |
-| `clean-relayout` | Reuse the cached Yoga layout and walk the tree comparing existing frames |
+| `yoga` | Force a dirty leaf and calculate layout after an untimed text change |
+| `clean-relayout` | Check an unchanged viewport and clean Yoga root, then return |
 
 These are separate experiments. Their medians need not sum to the full update.
 Vary `EVAL_ROWS` to see how each cost scales. Calling the view setter alone

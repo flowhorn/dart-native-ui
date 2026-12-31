@@ -164,7 +164,7 @@ final class NativeElement {
     return child;
   }
 
-  /// Remeasures the control and reflows an already sized tree.
+  /// Updates the view immediately and reflows when layout depends on its text.
   set text(String value) {
     _checkLive();
     if (!_leaf) throw StateError('Containers have no text');

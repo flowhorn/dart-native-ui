@@ -1,6 +1,7 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:native_ui_core/apple.dart' show AppleView;
 import 'package:native_ui_eval/labels.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_zero/native_ui_zero.dart';
@@ -11,6 +12,11 @@ final _measure = _library
       Double Function(Int32, Int32, Double, Double, Double, Bool),
       double Function(int, int, double, double, double, bool)
     >('measureColumn');
+final _textMatches = _library
+    .lookupFunction<
+      Bool Function(Pointer<Void>, Int32, Bool),
+      bool Function(Pointer<Void>, int, bool)
+    >('columnTextMatches');
 final _clear = _library.lookupFunction<Void Function(), void Function()>('clearColumn');
 
 Benchmark direct(Labels labels, Operation op) {
@@ -77,6 +83,10 @@ Benchmark retained(Labels labels, Operation op) {
               )) {
         throw StateError('Unexpected Yoga geometry ${last.frame}');
       }
+      if (op == Operation.update &&
+          !_textMatches((last.view as AppleView).handle, labels.count, i.isEven)) {
+        throw StateError('AppKit label did not receive the expected text');
+      }
       if (op == Operation.mount) clear();
     },
     dispose: clear,
@@ -114,8 +124,8 @@ Future<void> diagnose(EvalSuite suite, Labels labels) async {
         },
       ),
     );
-    // A clean Yoga pass reuses its cached layout but the adapter still
-    // visits the tree to compare frames, just as on a fixed-size text edit.
+    // Consume pending layout from the forced Yoga pass before timing a clean root.
+    tree.relayout();
     await suite.measure(
       '$prefix/clean-relayout',
       Benchmark(sample: (_) => timeSync(tree.relayout)),

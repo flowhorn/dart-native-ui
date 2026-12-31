@@ -16,4 +16,7 @@ Future<NativeElement> createRoot(NativePlatform platform) async {
 Set shared properties on `element.style`. The `element.style.yoga` accessor
 exposes additional Yoga-specific styles. Add and dispose children through the
 element tree. Call `root.layout(width: w, height: h)` when the viewport changes.
-Layout applies parent-relative frames synchronously.
+Layout applies parent-relative frames synchronously. A clean tree reuses its
+layout at the same viewport size. Text edits update the view immediately.
+If Yoga has never needed the leaf’s intrinsic size and the root is clean,
+the edit skips layout. A later change to content sizing measures the latest text.

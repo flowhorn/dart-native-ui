@@ -59,6 +59,10 @@ Yoga, its native build hooks or a browser module. Use
   Without a growing sibling, shrinking children use loose `Flexible` widgets.
   Flutter distributes these slots by weight. A wrapped child uses its
   basis as a preferred size and `Wrap` packs runs without flexing them.
+- On resize, the default host reuses widgets while Flutter lays them out
+  at the new size. Percentage-based styles still resolve against the new
+  constraints. A custom `layout` callback may change the tree on each resize,
+  so the host rebuilds its content after that callback.
 - Dimensions and percentages resolve against bounded parent constraints,
   inside padding. An unbounded axis leaves percentage sizes to the widget.
   A child's size is ultimately constrained by its Flutter parent.

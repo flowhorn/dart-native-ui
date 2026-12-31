@@ -47,6 +47,32 @@ void main() {
     expect(field.isDisposed, isTrue);
   });
 
+  test('fixed DOM label updates and measures its latest text when constraints change', () async {
+    final mount = dom.HTMLDivElement()
+      ..style.width = '500px'
+      ..style.height = '180px';
+    dom.document.body!.appendChild(mount);
+    addTearDown(() => mount.remove());
+    late NativeElement label;
+    final host = await WebHost.mount(
+      mount,
+      build: (root) {
+        label = root.label('A')..style.height = 24;
+      },
+    );
+    addTearDown(host.dispose);
+    final element = (label.view as WebView).element;
+    label.text = 'An updated label';
+    expect(element.textContent, 'An updated label');
+    expect(element.offsetWidth, 500);
+    host.root.style.alignItems = .flexStart;
+    host.root.relayout();
+    final longWidth = element.offsetWidth;
+    expect(longWidth, inExclusiveRange(0, 500));
+    label.text = 'A';
+    expect(element.offsetWidth, lessThan(longWidth));
+  });
+
   test('reload keeps edits, selection and focus and installs fresh callbacks', () async {
     final mount = dom.HTMLDivElement()
       ..style.width = '500px'

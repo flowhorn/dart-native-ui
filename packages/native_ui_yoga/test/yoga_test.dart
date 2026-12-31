@@ -2,8 +2,13 @@ import 'package:native_ui_yoga/native_ui_yoga.dart';
 import 'package:test/test.dart';
 
 class _View implements NativeView {
+  int measurements = 0;
   @override
-  ViewSize get intrinsicSize => (width: 20, height: 10);
+  ViewSize get intrinsicSize {
+    measurements++;
+    return (width: text.length * 10.0, height: 10);
+  }
+
   @override
   late ViewFrame frame;
   @override
@@ -26,10 +31,78 @@ class _Platform implements NativePlatform {
 }
 
 void main() {
-  test('explicit Yoga engine applies shared styles and retains its backend on rebuild', () async {
-    await Yoga.initialize();
-    final tree = NativeElement.root(platform: _Platform(), engine: const YogaLayoutEngine());
-    addTearDown(tree.dispose);
+  setUpAll(Yoga.initialize);
+
+  NativeElement createTree() {
+    final root = NativeElement.root(platform: _Platform(), engine: const YogaLayoutEngine());
+    addTearDown(root.dispose);
+    return root;
+  }
+
+  test('constrained edits skip Yoga until intrinsic measurement is needed', () {
+    final root = createTree();
+    final label = root.label('Hi')..style.height = 24;
+    final view = label.view as _View;
+    root.layout(width: 300, height: 100);
+    expect(view.measurements, 0);
+    expect(root.style.yoga.hasNewLayout, isFalse);
+    label.text = 'Hello';
+    expect(view.text, 'Hello');
+    expect(view.frame.width, 300);
+    expect(view.measurements, 0);
+    expect(root.style.yoga.isDirty, isFalse);
+
+    root.style.alignItems = .flexStart;
+    root.relayout();
+    expect(view.frame.width, 50);
+    expect(view.measurements, greaterThan(0));
+    label.text = 'Hi';
+    expect(view.frame.width, 20);
+    root.style.alignItems = .stretch;
+    root.relayout();
+    label.text = 'Again';
+    root.style.alignItems = .flexStart;
+    root.relayout();
+    expect(view.frame.width, 50);
+  });
+
+  test('a constrained edit flushes pending sibling and ancestor changes', () {
+    final root = createTree();
+    final section = root.container();
+    final first = section.label('A')..style.height = 20;
+    final second = section.label('B')..style.height = 20;
+    root.layout(width: 200, height: 100);
+    first.style.yoga.height = 30;
+    root.style.setPadding(.left, 10);
+    second.text = 'New';
+    expect((second.view as _View).frame.top, 30);
+    expect((second.view as _View).frame.width, 190);
+    section.style.display = .none;
+    root.relayout();
+    second.text = 'Hidden edit';
+    section.style.display = .flex;
+    root.layout(width: 250, height: 100);
+    expect((second.view as _View).frame.width, 240);
+    expect((second.view as _View).text, 'Hidden edit');
+    expect(root.style.yoga.hasNewLayout, isFalse);
+  });
+
+  test('a clean relayout keeps native frames current after viewport changes', () {
+    final root = createTree();
+    final label = root.label('Hello')..style.height = 20;
+    root.layout(width: 200, height: 80);
+    root.relayout();
+    root.layout(width: 260, height: 80);
+    expect((label.view as _View).frame.width, 260);
+    root.invalidateMeasurements();
+    expect(root.style.yoga.isDirty, isTrue);
+    root.relayout();
+    expect(root.style.yoga.isDirty, isFalse);
+    expect((label.view as _View).frame.width, 260);
+  });
+
+  test('explicit Yoga engine applies shared styles and retains its backend on rebuild', () {
+    final tree = createTree();
     void build(NativeElement root) {
       root.style
         ..flexDirection = .row

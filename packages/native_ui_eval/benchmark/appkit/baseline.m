@@ -15,6 +15,13 @@ static NSString *title(int index) {
   return [NSString stringWithFormat:@"Row %d", index];
 }
 
+bool columnTextMatches(void *view, int count, bool changed) {
+  @autoreleasepool {
+    NSTextField *label = (__bridge NSTextField *)view;
+    return [label.stringValue isEqualToString:changed ? @"Changed" : title(count - 1)];
+  }
+}
+
 static void resize(double width, double rowHeight) {
   root.frame = NSMakeRect(0, 0, width, rowHeight * root.subviews.count);
   int index = 0;
