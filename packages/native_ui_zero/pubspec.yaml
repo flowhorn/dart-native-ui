@@ -11,3 +11,5 @@ dependencies:
     path: ../native_ui
   native_ui_appkit:
     path: ../native_ui_appkit
+dev_dependencies:
+  ffi: ^2.1.4

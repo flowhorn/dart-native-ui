@@ -166,7 +166,7 @@ tools for compilation. It leaves the installed SDK unchanged.
 
 | Package | Use it for |
 | --- | --- |
-| [native_ui_appkit](packages/native_ui_appkit) | macOS views, buttons, labels, windows and raw AppKit bindings |
+| [native_ui_appkit](packages/native_ui_appkit) | macOS views, buttons, labels, windows, a [Metal view](packages/native_ui_appkit#draw-with-metal) and raw AppKit bindings |
 | [native_ui_uikit](packages/native_ui_uikit) | iOS views, buttons, labels and raw UIKit bindings in an existing host |
 | [native_ui_flutter](packages/native_ui_flutter) | Flutter widget host with a pluggable renderer |
 | [native_ui_flutter_material](packages/native_ui_flutter_material) | MaterialRenderer using material_ui |

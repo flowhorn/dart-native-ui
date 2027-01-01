@@ -60,3 +60,45 @@ it. A null pointer signals an error. Write buffers are borrowed for the call.
 
 For generated native classes and methods, import the optional
 [native_ui_appkit_sdk](../native_ui_appkit_sdk) package.
+
+## Draw with Metal
+
+`root.metalView` mounts a view backed by a CAMetalLayer for a renderer of
+your own. The view keeps the drawable size equal to its size in pixels.
+It has no intrinsic size, so set one or let it grow.
+
+```dart
+import 'package:native_ui_appkit/native_ui_appkit.dart';
+import 'package:native_ui_zero/native_ui_zero.dart' show NativeElement;
+
+late MetalView metal;
+
+void build(NativeElement root) {
+  final view = root.metalView(
+    onResize: (size) => redraw(),
+    onPointer: (input) {
+      if (input.phase == .drag) orbit(input.dx, input.dy);
+    },
+    onScroll: (input) => zoom(input.dy),
+    onDrop: (input) => open(input.paths),
+  );
+  view.element.style.flexGrow = 1;
+  metal = view.metal;
+}
+```
+
+Pass `metal.layer`, a borrowed CAMetalLayer pointer, to the renderer. Set
+its device before the first drawable. It starts with BGRA8 pixels and
+`framebufferOnly`. `metal.size` is null until the view has a window.
+
+Positions are points from the top left. Input without a callback stays
+with AppKit, and so do keys for which `onKey` returns false. Call
+`metal.focus()` to direct keys to the view. Disposing of the element ends
+all callbacks and invalidates the layer, so finish pending frames first.
+A hot reload builds a new view with a new layer.
+
+Without a tree, create a `MetalView`, add its `view` to a container and
+dispose of the `MetalView` before the view. In the Zero host, see
+[bundled files](../native_ui_zero#bundle-files) for shaders and
+`ZeroWindow.isClosed` for ending a draw loop. Run `tool/test_metal_view.sh`
+from the workspace root to check sizing, drawing and input.

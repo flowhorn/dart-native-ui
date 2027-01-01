@@ -130,3 +130,51 @@ external Handle editingView(Handle window);
 
 @Native<Void Function(Handle, Handle, Handle, Handle)>(symbol: 'nui_appkit_replace_root')
 external void replaceRoot(Handle window, Handle previous, Handle next, Handle focus);
+
+/// Event passed to a Metal view callback, borrowed for the call.
+final class MetalEventData extends Struct {
+  @Int32()
+  external int kind;
+  @Int32()
+  external int button;
+  @Int32()
+  external int clicks;
+  @Int32()
+  external int modifiers;
+  @Double()
+  external double x;
+  @Double()
+  external double y;
+  @Double()
+  external double dx;
+  @Double()
+  external double dy;
+  @Double()
+  external double scale;
+  @Bool()
+  external bool precise;
+  @Bool()
+  external bool began;
+  external Pointer<Utf16> text;
+  @IntPtr()
+  external int length;
+}
+
+typedef MetalCallback = Pointer<NativeFunction<Bool Function(Pointer<MetalEventData>)>>;
+
+Handle createMetalView(MetalCallback callback, {required bool keys, required bool drops}) =>
+    _createMetalView(callback, keys, drops, NativeApi.initializeApiDLData);
+
+@Native<Handle Function(MetalCallback, Bool, Bool, Handle)>(symbol: 'nui_appkit_metal_view')
+external Handle _createMetalView(MetalCallback callback, bool keys, bool drops, Handle api);
+
+/// Borrowed CAMetalLayer, valid as long as [view].
+@Native<Handle Function(Handle)>(symbol: 'nui_appkit_metal_layer')
+external Handle metalLayer(Handle view);
+
+/// Clears the callback and releases the creator's reference.
+@Native<Void Function(Handle)>(symbol: 'nui_appkit_metal_dispose')
+external void disposeMetalView(Handle view);
+
+@Native<Bool Function(Handle)>(symbol: 'nui_appkit_focus')
+external bool focusView(Handle view);

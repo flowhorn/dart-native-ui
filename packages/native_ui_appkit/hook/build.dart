@@ -15,7 +15,7 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     name: 'native_ui_appkit',
     assetName: 'bindings.dart',
     language: .objectiveC,
-    sources: ['src/appkit.m', sdk.resolve('dart_api_dl.c').toFilePath()],
+    sources: ['src/appkit.m', 'src/metal_view.m', sdk.resolve('dart_api_dl.c').toFilePath()],
     includes: [sdk.toFilePath(), dispatch.resolve('.').toFilePath()],
     frameworks: ['Foundation', 'AppKit', 'QuartzCore'],
     flags: ['-fobjc-arc'],
