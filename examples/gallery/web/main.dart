@@ -1,7 +1,7 @@
 import 'dart:js_interop';
 
 import 'package:native_ui/web.dart';
-import 'package:native_ui_zero/src/gallery/gallery.dart';
+import 'package:native_ui_gallery_example/gallery.dart';
 import 'package:web/web.dart' as dom;
 
 Future<void> main() async {

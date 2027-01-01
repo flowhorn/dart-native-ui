@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 case "${1:-}" in
   --debug)
-    cd packages/native_ui_zero
+    cd examples/gallery
     exec dart run webdev serve --web-hot-reload --hostname=127.0.0.1 "web:${PORT:-8080}"
     ;;
   "") tool/build_web.sh ;;

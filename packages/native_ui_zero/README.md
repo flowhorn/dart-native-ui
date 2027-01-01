@@ -13,17 +13,18 @@ compiler and engine notices to one revision of
 [Flutter Zero](https://github.com/knopp/flutter_zero/tree/2750f4fc9e845f498151c1cb9b2aaab876158361).
 Update all checksums and SDK byte ranges together when changing engine revisions.
 
-Run `dart run packages/native_ui_zero/example/showcase.dart --debug` for the
-[interactive control gallery](example/showcase.dart). Drag the slider to
-update the progress bar and percentage through a Dart `onChanged` callback,
-or change the names to compare both SDKs. The [control smoke test](example/controls_smoke.dart)
-checks value updates and measurement. Run `tool/test_tracking.sh` from the
-repository root to verify callbacks during AppKit tracking.
+## Examples and checks
 
-The gallery uses the optional `sidebar:` parameter for an AppKit split view.
-The Navigation page demonstrates push, Back and tab state. The live event
-readout uses `glass()`. Run `dart run packages/native_ui_zero/test/navigation.dart`
-to check page restoration and disposal.
+The [interactive gallery](../../examples/gallery) is a separate application.
+From the repository root, run `dart run examples/gallery/bin/main.dart --debug`.
+The gallery, component library and signals are optional. If you previously
+imported `package:native_ui_zero/gallery.dart`, follow the
+[migration notes](../../examples/gallery#migrating-from-the-zero-gallery).
+
+- [Control checks](example/controls_smoke.dart) verify native value updates
+  and measurement. Run `tool/test_tracking.sh` to check tracking callbacks.
+- [Navigation checks](test/navigation.dart) verify page restoration and
+  disposal. Run `dart run packages/native_ui_zero/test/navigation.dart`.
 
 ## Hot reload
 

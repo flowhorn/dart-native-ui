@@ -1,5 +1,5 @@
 import 'package:native_ui_zero/native_ui_zero.dart';
-import 'package:native_ui_zero/src/gallery/gallery.dart';
+import 'package:native_ui_gallery_example/gallery.dart';
 
 Future<void> main(List<String> args) {
   final gallery = Gallery();

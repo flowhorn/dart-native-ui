@@ -9,7 +9,7 @@ a Flutter or Yoga dependency of its own.
 Use `Gallery().build` with a retained host. Keep one gallery instance per
 host. The builder registers responsive styles directly on the root. See the
 [Flutter example](../native_ui_flutter/example/lib/main.dart) and the
-[Zero and DOM adapter](../native_ui_zero/lib/src/gallery/gallery.dart).
+[Zero and DOM adapter](../../examples/gallery/lib/gallery.dart).
 
 The gallery model owns the signals across hot reloads. A slider edit updates
 its percentage, progress bar and footer through small subscriptions. Changing

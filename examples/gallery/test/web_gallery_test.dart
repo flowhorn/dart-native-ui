@@ -2,7 +2,7 @@
 library;
 
 import 'package:native_ui/web.dart';
-import 'package:native_ui_zero/src/gallery/gallery.dart';
+import 'package:native_ui_gallery_example/gallery.dart';
 import 'package:test/test.dart';
 import 'package:web/web.dart' as dom;
 

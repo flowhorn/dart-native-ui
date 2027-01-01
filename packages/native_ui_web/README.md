@@ -57,7 +57,7 @@ on the same page. The gallery keeps its own sidebar and page styling.
   to change the accent. Pass `installStyles: false` to skip stylesheet injection.
   Glass uses CSS backdrop blur. The built-in SVG set covers gallery symbols.
   Supply `symbolBuilder` for other icon sets.
-- The [gallery entry point](../native_ui_zero/web/main.dart) mounts
+- The [gallery entry point](../../examples/gallery/web/main.dart) mounts
   the same Dart gallery used on macOS. Run `tool/run_web.sh --debug`
   from the workspace root for [stateful hot reload](../../README.md#web-hot-reload).
   Omit `--debug` for the static build.

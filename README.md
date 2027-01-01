@@ -49,7 +49,7 @@ tool/run_web.sh --debug
 ```
 
 Open [localhost:8080](http://127.0.0.1:8080/). Use `PORT=8474 tool/run_web.sh --debug`
-to change the port. The [web entry point](packages/native_ui_zero/web/main.dart)
+to change the port. The [web entry point](examples/gallery/web/main.dart)
 uses the same [gallery](packages/native_ui_gallery/lib/src/gallery.dart), controls,
 callbacks and samples as the Zero app. Select **DOM** under **Names** to inspect
 the HTML equivalents. Under **Control style**, switch between **Browser**
@@ -106,7 +106,7 @@ Use an Apple Silicon Mac with macOS 14+, Xcode 26 or newer selected, Python 3 an
 
 ```sh
 dart pub get
-dart run packages/native_ui_zero/example/showcase.dart --debug
+dart run examples/gallery/bin/main.dart --debug
 ```
 
 The [gallery](packages/native_ui_gallery/lib/src/gallery.dart) demonstrates 43 shared
@@ -487,7 +487,7 @@ dart run examples/components/bin/smoke.dart
 (cd packages/native_ui_signals && dart test -p chrome)
 (cd packages/native_ui_web && dart test -p chrome test/dom_test.dart)
 (cd packages/native_ui && dart test -p chrome test/web_host_test.dart)
-(cd packages/native_ui_zero && dart test -p chrome test/web_gallery_test.dart)
+(cd examples/gallery && dart test -p chrome test/web_gallery_test.dart)
 tool/test_uikit.sh
 tool/test_tracking.sh
 python3 tool/test_hot_reload.py
