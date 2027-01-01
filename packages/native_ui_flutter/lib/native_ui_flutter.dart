@@ -138,10 +138,23 @@ sealed class FlutterNode implements NativeView {
   }
 }
 
-final class FlutterContainer extends FlutterNode {
+final class FlutterContainer extends FlutterNode implements ReorderableView {
   FlutterContainer._(super.platform, this.glassRadius) : super._();
   final double? glassRadius;
   final _children = <FlutterNode>[];
+
+  @override
+  void moveBefore(covariant FlutterNode child, covariant FlutterNode? reference) {
+    _check();
+    if (child._parent != this || (reference != null && reference._parent != this)) {
+      throw ArgumentError('Expected children of this container');
+    }
+    if (identical(child, reference)) return;
+    _children.remove(child);
+    _children.insert(reference == null ? _children.length : _children.indexOf(reference), child);
+    _invalidate();
+    platform._changed?.call();
+  }
 
   @override
   void add(NativeView child) {

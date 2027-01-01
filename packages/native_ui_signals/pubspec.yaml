@@ -1,0 +1,17 @@
+name: native_ui_signals
+description: Fine-grained signals integration for Native UI widgets.
+version: 0.1.0-dev.1
+publish_to: none
+repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_signals
+resolution: workspace
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui_components:
+    path: ../native_ui_components
+  signals_core: ^7.0.0
+dev_dependencies:
+  native_ui:
+    path: ../native_ui
+  web: ^1.1.1
+  test: ^1.31.0

@@ -21,6 +21,12 @@ abstract interface class NativeView {
   void dispose();
 }
 
+/// Optional view ordering for retained children. Both views already belong
+/// to the same parent. A null reference moves the child to the end.
+abstract interface class ReorderableView implements NativeView {
+  void moveBefore(NativeView child, NativeView? reference);
+}
+
 /// A container that uses system glass on OS 26+ and native blur on older systems.
 abstract interface class GlassPlatform implements NativePlatform {
   NativeView glass({double cornerRadius = 18});

@@ -4,12 +4,15 @@ environment:
   sdk: ^3.13.0
 workspace:
 # Keep the Flutter SDK optional for Dart and Zero consumers.
+  - examples/components
   - packages/native_ui
   - packages/native_ui_appkit
   - packages/native_ui_appkit_sdk
+  - packages/native_ui_components
   - packages/native_ui_core
   - packages/native_ui_eval
   - packages/native_ui_gallery
+  - packages/native_ui_signals
   - packages/native_ui_uikit
   - packages/native_ui_uikit_sdk
   - packages/native_ui_web

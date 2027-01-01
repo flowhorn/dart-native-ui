@@ -32,7 +32,7 @@ extension YogaStyles on LayoutStyle {
 // no other edits may continue updating text without running Yoga again.
 enum _TextFrames { none, current, dirty }
 
-final class _YogaNode implements LayoutBuilderNode {
+final class _YogaNode implements LayoutBuilderNode, ReorderableLayout {
   _YogaNode(this.view, this._leaf) {
     node = YogaNode(measure: _leaf ? _measure : null);
   }
@@ -114,6 +114,15 @@ final class _YogaNode implements LayoutBuilderNode {
     if (!child._canStretch) _root._canStretch = false;
     child._parent = this;
     _children.add(child);
+  }
+
+  @override
+  void moveChild(int from, int to) {
+    final parent = _edit;
+    final child = _children[from];
+    parent.removeChild(child.node);
+    parent.insertChild(child.node, to);
+    _children.insert(to, _children.removeAt(from));
   }
 
   @override

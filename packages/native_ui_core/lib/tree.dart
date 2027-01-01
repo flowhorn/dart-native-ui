@@ -1,6 +1,7 @@
 /// Retained native controls shared by platform and widget hosts.
 library;
 
+import 'dart:async';
 import 'dart:collection';
 
 import 'native_ui_core.dart';
@@ -175,6 +176,26 @@ final class NativeElement {
     return child;
   }
 
+  /// Move an existing child to its final index without losing its native state.
+  void moveChild(NativeElement child, int index) {
+    _checkContainer();
+    RangeError.checkValidIndex(index, _children);
+    final from = _children.indexOf(child);
+    if (from < 0) throw ArgumentError('Expected an attached child');
+    if (from == index) return;
+    final layout = _node;
+    final parent = view;
+    if (layout is! ReorderableLayout && parent is! ReorderableView) {
+      throw UnsupportedError('This host cannot reorder children');
+    }
+    final before = index < from ? index : index + 1;
+    if (parent is ReorderableView) {
+      parent.moveBefore(child.view, before < _children.length ? _children[before].view : null);
+    }
+    if (layout is ReorderableLayout) layout.moveChild(from, index);
+    _children.insert(index, _children.removeAt(from));
+  }
+
   /// Updates the view immediately and reflows when layout depends on its text.
   set text(String value) {
     _checkLive();
@@ -230,10 +251,28 @@ final class NativeElement {
     if (_disposed) throw StateError('Element disposed');
   }
 
+  List<void Function()>? _cleanup;
+
+  /// Register cleanup for resources owned by this subtree, including when a
+  /// host replaces it on reload. Callbacks run once in reverse registration order.
+  /// The returned function cancels the registration before disposal.
+  void Function() onDispose(void Function() callback) {
+    _checkLive();
+    (_cleanup ??= []).add(callback);
+    return () => _cleanup?.remove(callback);
+  }
+
   /// Removes this subtree from the parent and releases all of its resources.
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    final cleanup = _cleanup;
+    _cleanup = null;
+    if (cleanup != null) {
+      for (final callback in cleanup.reversed) {
+        Zone.current.runGuarded(callback);
+      }
+    }
     while (_children.isNotEmpty) {
       _children.last.dispose();
     }

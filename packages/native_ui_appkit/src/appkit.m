@@ -82,6 +82,15 @@ void nui_appkit_add(NUIContainer *parent, NSView *child) {
   [(content ?: parent) addSubview:child];
 }
 
+void nui_appkit_move_before(NSView *child, NSView *reference) {
+  NSView *parent = child.superview;
+  NSMutableArray *order = [parent.subviews mutableCopy];
+  [order removeObjectIdenticalTo:child];
+  NSUInteger index = reference ? [order indexOfObjectIdenticalTo:reference] : order.count;
+  [order insertObject:child atIndex:index];
+  parent.subviews = order;
+}
+
 void nui_appkit_text(NSView *view, const char *text) {
   if ([view isKindOfClass:NSButton.class])
     ((NSButton *)view).title = @(text);

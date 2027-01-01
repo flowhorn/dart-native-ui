@@ -5,6 +5,40 @@ Flutter lays out its widgets with Flutter constraints, Flex and Wrap.
 AppKit, UIKit and the DOM use [Yoga](https://github.com/hippolabs-org/dart-yoga).
 All hosts share the same builder, style API and input callbacks.
 
+## Build with components
+
+Use [native_ui_components](packages/native_ui_components) for a Flutter-style
+widget tree with local `setState`. Add [native_ui_signals](packages/native_ui_signals)
+for fine-grained reactive updates. Both packages work in pure Dart.
+
+```dart
+import 'package:native_ui_signals/native_ui_signals.dart';
+
+final volume = signal(0.65);
+
+class Volume extends Component {
+  const Volume({super.key});
+
+  @override
+  Widget build(BuildContext context) => Column(
+    padding: 24,
+    gap: 12,
+    children: [
+      SignalText(() => 'Volume ${(volume.value * 100).round()}%'),
+      SignalSlider(volume),
+      SignalProgressBar(volume),
+      Button('Reset', onPressed: () => volume.value = 0.65),
+    ],
+  );
+}
+
+void buildVolume(NativeElement root) => const Volume().mount(root);
+```
+
+Pass `buildVolume` to your host's `build` callback. On macOS, run
+`dart run examples/components/bin/main.dart --debug` after `dart pub get`
+to try [the example with presets and mute](examples/components/lib/volume.dart).
+
 ## Try the same gallery in a browser
 
 From the repository root with Dart 3.14 installed, run
@@ -116,6 +150,8 @@ tools for compilation. It leaves the installed SDK unchanged.
 | [native_ui_flutter_material](packages/native_ui_flutter_material) | MaterialRenderer using material_ui |
 | [native_ui_flutter_cupertino](packages/native_ui_flutter_cupertino) | CupertinoRenderer using cupertino_ui |
 | [native_ui_web](packages/native_ui_web) | Standalone DOM controls, including typed inputs, lists and buttons |
+| [native_ui_components](packages/native_ui_components) | Declarative widgets, keyed reconciliation, local state and responsive builders |
+| [native_ui_signals](packages/native_ui_signals) | Optional signal bindings, computed values and scoped Watch builders |
 | [native_ui_core](packages/native_ui_core) | Shared tree, controls, layout contracts and Apple view ownership |
 | [native_ui_eval](packages/native_ui_eval) | Paired layout and update benchmarks against direct Flutter and AppKit |
 | [native_ui_yoga](packages/native_ui_yoga) | Yoga layout for native and DOM views |
@@ -437,6 +473,8 @@ Compare each host with its own baseline.
 dart format --output=none --set-exit-if-changed packages/native_ui{,_core,_appkit,_uikit,_web,_zero}
 dart analyze
 dart test
+dart run examples/components/bin/smoke.dart
+(cd packages/native_ui_signals && dart test -p chrome)
 (cd packages/native_ui_web && dart test -p chrome test/dom_test.dart)
 (cd packages/native_ui && dart test -p chrome test/web_host_test.dart)
 (cd packages/native_ui_zero && dart test -p chrome test/web_gallery_test.dart)

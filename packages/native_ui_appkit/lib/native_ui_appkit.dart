@@ -41,6 +41,7 @@ final class AppKit extends ApplePlatform {
         writeValue: _controls.write,
         retainView: ffi.retainView,
         attach: ffi.addSubview,
+        moveBefore: ffi.moveBefore,
         setText: ffi.setText,
         setFrame: ffi.setFrame,
         measure: ffi.measure,

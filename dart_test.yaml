@@ -2,3 +2,5 @@ paths:
   - packages/native_ui/test
   - packages/native_ui_yoga/test
   - packages/native_ui_eval/test
+  - packages/native_ui_components/test
+  - packages/native_ui_signals/test

@@ -87,6 +87,11 @@ abstract interface class LayoutNode implements LayoutStyle {
   void dispose();
 }
 
+/// Layout engines with an independent child list keep it in view order.
+abstract interface class ReorderableLayout implements LayoutNode {
+  void moveChild(int from, int to);
+}
+
 /// Available space in logical points. Flutter can leave an axis unbounded.
 typedef LayoutConstraints = ({double maxWidth, double maxHeight});
 

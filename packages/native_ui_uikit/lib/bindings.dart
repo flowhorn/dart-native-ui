@@ -30,6 +30,9 @@ external Handle _createButton(Pointer<Utf8> title, Action action, Handle api);
 @Native<Void Function(Handle, Handle)>(symbol: 'nui_uikit_add')
 external void addSubview(Handle parent, Handle child);
 
+@Native<Void Function(Handle, Handle)>(symbol: 'nui_uikit_move_before')
+external void moveBefore(Handle child, Handle reference);
+
 @Native<Void Function(Handle, Pointer<Utf8>)>(symbol: 'nui_uikit_text')
 external void setText(Handle view, Pointer<Utf8> text);
 

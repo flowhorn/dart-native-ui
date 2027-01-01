@@ -99,7 +99,7 @@ final class WebPlatform implements ControlPlatform, GlassPlatform {
   WebControl<T> control<T>(Control<T> spec) => WebControl<T>._(this, spec);
 }
 
-base class WebView implements NativeView {
+base class WebView implements ReorderableView {
   WebView._(this._platform, this.element, this._kind) {
     _platform._views.add(this);
     _applyTheme();
@@ -134,6 +134,17 @@ base class WebView implements NativeView {
     }).toJS;
     node.addEventListener(type, handler);
     _listeners.add(() => node.removeEventListener(type, handler));
+  }
+
+  @override
+  void moveBefore(covariant WebView child, covariant WebView? reference) {
+    _check();
+    if (child.element.parentNode != element ||
+        (reference != null && reference.element.parentNode != element)) {
+      throw ArgumentError('Expected children of this container');
+    }
+    if (identical(child, reference)) return;
+    element.insertBefore(child.element, reference?.element);
   }
 
   @override

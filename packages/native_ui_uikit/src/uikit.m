@@ -49,6 +49,11 @@ void nui_uikit_add(UIView *parent, UIView *child) {
   [parent addSubview:child];
 }
 
+void nui_uikit_move_before(UIView *child, UIView *reference) {
+  if (reference) [child.superview insertSubview:child belowSubview:reference];
+  else [child.superview bringSubviewToFront:child];
+}
+
 void nui_uikit_text(UIView *view, const char *text) {
   if ([view isKindOfClass:UIButton.class])
     [(UIButton *)view setTitle:@(text) forState:UIControlStateNormal];

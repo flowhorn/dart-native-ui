@@ -11,6 +11,8 @@ dependencies:
   native_ui_core:
     path: ../native_ui_core
 dev_dependencies:
+  native_ui_components:
+    path: ../native_ui_components
   flutter_test:
     sdk: flutter
   lints: ^6.1.0

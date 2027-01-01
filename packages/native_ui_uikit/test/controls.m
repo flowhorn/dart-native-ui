@@ -80,6 +80,14 @@ int main(void) {
     void *label = nui_uikit_label("Glass", 14);
     nui_uikit_add((__bridge UIView *)glass, (__bridge UIView *)label);
     assert(((__bridge UIView *)label).superview == ((__bridge UIVisualEffectView *)glass).contentView);
+    void *other = nui_uikit_label("Other", 14);
+    nui_uikit_add((__bridge UIView *)glass, (__bridge UIView *)other);
+    UIView *content = ((__bridge UIView *)label).superview;
+    nui_uikit_move_before((__bridge UIView *)other, (__bridge UIView *)label);
+    assert(content.subviews.firstObject == (__bridge UIView *)other);
+    nui_uikit_move_before((__bridge UIView *)other, nil);
+    assert(content.subviews.lastObject == (__bridge UIView *)other);
+    nui_uikit_release(other);
     nui_uikit_release(label);
     nui_uikit_release(glass);
     NSArray *views = @[

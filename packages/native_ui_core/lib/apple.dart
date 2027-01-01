@@ -30,6 +30,7 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
     required this._writeValue,
     required this._retainView,
     required this._attach,
+    this._moveBefore,
     required this._setText,
     required this._setFrame,
     required this._measure,
@@ -51,6 +52,7 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
   final Handle Function(Pointer<Utf8>, double) _createLabel;
   final Handle Function(Pointer<Utf8>, Action) _createButton;
   final void Function(Handle, Handle) _attach;
+  final void Function(Handle, Handle)? _moveBefore;
   final void Function(Handle, Pointer<Utf8>) _setText;
   final void Function(Handle, double, double, double, double) _setFrame;
   final void Function(Handle, Pointer<Double>) _measure;
@@ -138,7 +140,7 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
   );
 }
 
-final class AppleView implements NativeView {
+final class AppleView implements ReorderableView {
   AppleView._(this._platform, this._kind, this._handle, [this._action]) {
     if (_handle == nullptr) {
       final hint = _action == null
@@ -159,6 +161,17 @@ final class AppleView implements NativeView {
   Handle get handle {
     if (isDisposed) throw StateError('View disposed');
     return _handle;
+  }
+
+  @override
+  void moveBefore(covariant AppleView child, covariant AppleView? reference) {
+    if (child._parent != this || (reference != null && reference._parent != this)) {
+      throw ArgumentError('Expected children of this container');
+    }
+    if (identical(child, reference)) return;
+    final move = _platform._moveBefore;
+    if (move == null) throw UnsupportedError('This platform cannot reorder children');
+    move(child.handle, reference?.handle ?? nullptr);
   }
 
   @override
