@@ -57,6 +57,28 @@ the matching engine tools and compiles Yoga and the AppKit bridge. The
 launcher caches artifacts in `.dart_tool/native_ui_zero`. Signing and
 notarizing a distributable app are separate steps.
 
+## Bundle files
+
+List files and folders in `resources` to copy them into the app. Use a path
+next to the app's pubspec or `packages/name/path` for a dependency. Read them
+with `resource`, which returns the location in the running app.
+
+```dart
+Future<void> main() => runNativeUi(
+  build: build,
+  resources: ['assets', 'packages/my_renderer/shaders'],
+  onReady: (window) async {
+    final shaders = Directory.fromUri(resource('packages/my_renderer/shaders'));
+    while (!window.isClosed) {
+      await drawFrame(shaders);
+    }
+  },
+);
+```
+
+The tree stays alive until `onReady` returns, so a draw loop can finish its
+last frame after the window closes.
+
 ## In the repository
 
 From the repository root run `dart run packages/native_ui_zero/example/main.dart`.
@@ -80,6 +102,8 @@ imported `package:native_ui_zero/gallery.dart`, follow the
   and measurement. Run `tool/test_tracking.sh` to check tracking callbacks.
 - [Navigation checks](test/navigation.dart) verify page restoration and
   disposal. Run `dart run packages/native_ui_zero/test/navigation.dart`.
+- Metal view checks verify sizing, drawing, input, bundled files and
+  disposal. Run `tool/test_metal_view.sh`.
 
 ## Hot reload
 

@@ -2,6 +2,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:developer' as developer;
 import 'dart:ffi';
 import 'dart:io';
@@ -76,8 +77,25 @@ final class ZeroWindow {
 
   void resize(double width, double height) => _window.resize(width, height);
 
+  /// Whether the window was closed. Check it in a draw loop started from
+  /// `onReady`, as the tree stays alive until `onReady` returns.
+  bool get isClosed => _closed.isCompleted;
+
   void close() {
     if (!_closed.isCompleted) _closed.complete();
+  }
+}
+
+/// Location of a file or folder bundled by `resources` of [runNativeUi].
+Uri resource(String path) {
+  _checkResource(path);
+  return File(Platform.resolvedExecutable).uri.resolve('../Resources/').resolveUri(Uri(path: path));
+}
+
+void _checkResource(String path) {
+  final parts = path.split('/');
+  if (parts.any((part) => part.isEmpty || part == '.' || part == '..')) {
+    throw ArgumentError.value(path, 'path', 'Expected a relative path inside the app');
   }
 }
 
@@ -88,19 +106,24 @@ final class ZeroWindow {
 /// or method for [build]. Each reload calls that builder with a fresh root.
 /// Provide a stable key to [NativeElement.control] to restore edited values.
 /// [onReady] runs once per window.
+///
+/// [resources] lists files and folders to copy into the app, such as shaders.
+/// Use `assets` for the folder next to the app's pubspec and
+/// `packages/name/assets` for one in a dependency. Read them with [resource].
 Future<void> runNativeUi({
   String title = 'Native UI',
   double width = 460,
   double height = 280,
   Sidebar? sidebar,
   bool debug = const bool.fromEnvironment('native_ui.debug'),
+  List<String> resources = const [],
   required void Function(NativeElement root) build,
   FutureOr<void> Function(ZeroWindow window)? onReady,
 }) async {
   if (!Platform.isMacOS) throw UnsupportedError('The Zero host requires macOS');
   final process = DynamicLibrary.process();
   if (!process.providesSymbol('NativeUIFinish')) {
-    await _launch(debug);
+    await _launch(debug, resources);
     return;
   }
   final finish = process.lookupFunction<Void Function(Int), void Function(int)>('NativeUIFinish');
@@ -141,7 +164,7 @@ Future<void> runNativeUi({
   }
 }
 
-Future<void> _launch(bool debug) async {
+Future<void> _launch(bool debug, List<String> resources) async {
   final library = await Isolate.resolvePackageUri(
     Uri.parse('package:native_ui_zero/native_ui_zero.dart'),
   );
@@ -156,6 +179,9 @@ Future<void> _launch(bool debug) async {
       .where((file) => file.existsSync())
       .firstOrNull;
   final manifest = temporary ?? File.fromUri(config.resolve('native_assets.yaml'));
+  final sources = {
+    for (final path in resources) path: await _resourceSource(path, config.resolve('../')),
+  };
   final child = await Process.start('python3', [
     '-B',
     library.resolve('../tool/launch.py').toFilePath(),
@@ -163,6 +189,24 @@ Future<void> _launch(bool debug) async {
     config.toFilePath(),
     manifest.absolute.path,
     if (debug) '--debug',
+    '--resources=${jsonEncode(sources)}',
   ], mode: ProcessStartMode.inheritStdio);
   exitCode = await child.exitCode;
+}
+
+Future<String> _resourceSource(String path, Uri app) async {
+  _checkResource(path);
+  final parts = path.split('/');
+  var base = app;
+  if (parts.length > 2 && parts.first == 'packages') {
+    final library = await Isolate.resolvePackageUri(Uri.parse('package:${parts[1]}/'));
+    if (library == null) throw ArgumentError.value(path, 'resources', 'Unknown package');
+    base = library.resolve('../');
+    parts.removeRange(0, 2);
+  }
+  final source = base.resolveUri(Uri(pathSegments: parts)).toFilePath();
+  if (FileSystemEntity.typeSync(source) == .notFound) {
+    throw ArgumentError.value(path, 'resources', 'Not found at $source');
+  }
+  return source;
 }

@@ -5,12 +5,14 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 
 import 'package:native_ui_core/apple.dart';
-import 'package:native_ui_core/native_ui_core.dart';
+import 'package:native_ui_core/tree.dart';
 
 import 'bindings.dart' as ffi;
 
 export 'package:native_ui_core/apple.dart' show AppleView, AppleControl;
 export 'package:native_ui_core/native_ui_core.dart';
+
+part 'src/metal_view.dart';
 
 const _controls = AppleControlBindings(
   createControl: ffi.createControl,

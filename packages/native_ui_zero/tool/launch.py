@@ -28,7 +28,7 @@ def stage_assets(manifest, frameworks, output):
     output.write_text(json.dumps(data))
 
 
-def package(entry, config, manifest, directory, runtime, debug):
+def package(entry, config, manifest, directory, runtime, debug, extra=None):
     contents = directory / 'NativeUI.app/Contents'
     frameworks = contents / 'Frameworks'
     resources = contents / 'Resources'
@@ -43,6 +43,13 @@ def package(entry, config, manifest, directory, runtime, debug):
     engine = 'FlutterMacOS.framework'
     shutil.copytree(runtime / engine, frameworks / engine, symlinks=True)
     shutil.copyfile(runtime / 'sky_engine/LICENSE', resources / 'Engine-LICENSE')
+    for name, source in (extra or {}).items():
+        dest = resources / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if Path(source).is_dir():
+            shutil.copytree(source, dest, dirs_exist_ok=True)
+        else:
+            shutil.copy2(source, dest)
     assets = directory / 'assets.json'
     stage_assets(manifest, frameworks, assets)
     sources = []
@@ -77,11 +84,12 @@ if __name__ == '__main__':
         raise SystemExit('Flutter Zero host requires an Apple Silicon Mac.')
     entry, config, manifest = map(Path, sys.argv[1:4])
     debug = '--debug' in sys.argv[4:]
+    extra = next((json.loads(a.split('=', 1)[1]) for a in sys.argv[4:] if a.startswith('--resources=')), {})
     cache = config.parent / 'native_ui_zero'
     try:
         runtime = prepare(cache, debug)
         with tempfile.TemporaryDirectory(dir=cache) as tmp:
-            binary = package(entry, config, manifest, Path(tmp), runtime, debug)
+            binary = package(entry, config, manifest, Path(tmp), runtime, debug, extra)
             if debug:
                 sys.exit(run_debug(binary, entry, config, runtime, Path(tmp)))
             sys.exit(subprocess.call([binary]))
