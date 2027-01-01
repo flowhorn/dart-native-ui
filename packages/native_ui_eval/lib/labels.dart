@@ -2,6 +2,7 @@
 library;
 
 import 'package:native_ui_core/tree.dart';
+import 'package:native_ui_signals/native_ui_signals.dart' as c;
 
 import 'native_ui_eval.dart';
 
@@ -32,13 +33,36 @@ class Labels {
     EvalSuite suite, {
     required Benchmark Function(Operation) baseline,
     required Benchmark Function(Operation) nativeUi,
+    Benchmark Function(Operation)? components,
+    Benchmark Function(Operation)? swiftUI,
   }) async {
     for (final op in Operation.values) {
       await suite.compare(
         'labels/$count/${op.name}',
         baseline: baseline(op),
         nativeUi: nativeUi(op),
+        components: components?.call(op),
+        swiftUI: swiftUI?.call(op),
       );
     }
   }
+}
+
+/// Same flat native children as Labels.build, with one observed text value.
+class ComponentLabels {
+  ComponentLabels(this.labels) : _title = c.signal(labels.title(labels.count - 1));
+  final Labels labels;
+  final c.Signal<String> _title;
+
+  NativeElement build(NativeElement root) {
+    for (var i = 0; i < labels.count; i++) {
+      final row = i == labels.count - 1
+          ? c.SignalText(() => _title.value)
+          : c.Text(labels.title(i));
+      row.onMount((e) => e.style.height = Labels.rowHeight).mount(root);
+    }
+    return root.children.last;
+  }
+
+  void update(int i) => _title.value = labels.updateAt(i);
 }

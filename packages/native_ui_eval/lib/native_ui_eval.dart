@@ -90,6 +90,7 @@ class EvalSuite {
     required Benchmark baseline,
     required Benchmark nativeUi,
     Benchmark? components,
+    Benchmark? swiftUI,
   }) async {
     final direct = await _run(baseline);
     final wrapped = await _run(nativeUi);
@@ -98,20 +99,29 @@ class EvalSuite {
     final overhead = reactive != null && wrapped.median > 0
         ? reactive.median / wrapped.median
         : null;
+    final swift = swiftUI == null ? null : await _run(swiftUI);
+    final vsSwift = swift != null && swift.median > 0
+        ? (reactive ?? wrapped).median / swift.median
+        : null;
     _results.add({
       'workload': workload,
       'baseline': direct,
       'native_ui': wrapped,
       'median_ratio': ratio,
+      if (swift != null) ...{
+        'swiftui': swift,
+        if (reactive == null) 'native_ui_to_swiftui': vsSwift else 'components_to_swiftui': vsSwift,
+      },
       if (reactive != null) ...{'components': reactive, 'components_to_native_ui': overhead},
     });
     String stats(Measurements m) => '${m.median.toStringAsFixed(2)} / ${m.p95.toStringAsFixed(2)}';
+    final swiftStats = swift == null ? '' : '  SwiftUI ${stats(swift)}';
     final extra = reactive == null
         ? ''
         : '  components ${stats(reactive)}  vs native_ui ${overhead?.toStringAsFixed(2) ?? "n/a"}';
     print(
       '$platform $workload  median / p95 (us)  direct ${stats(direct)}  '
-      'native_ui ${stats(wrapped)}  ratio ${ratio?.toStringAsFixed(2) ?? "n/a"}$extra',
+      'native_ui ${stats(wrapped)}  ratio ${ratio?.toStringAsFixed(2) ?? "n/a"}$extra$swiftStats',
     );
   }
 

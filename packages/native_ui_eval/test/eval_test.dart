@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:native_ui_eval/gallery.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:test/test.dart';
 
@@ -27,6 +28,7 @@ void main() {
       ),
       nativeUi: Benchmark(sample: (i) async => i * 2.0),
       components: Benchmark(sample: (i) => i * 3.0),
+      swiftUI: Benchmark(sample: (i) => i * 4.0),
     );
     final result = jsonDecode(jsonEncode(suite))['results'].single;
     expect(checks, 4);
@@ -35,6 +37,38 @@ void main() {
     expect(result['median_ratio'], 2);
     expect(result['components']['samples'], [3, 6, 9]);
     expect(result['components_to_native_ui'], 1.5);
+    expect(result['swiftui']['samples'], [4, 8, 12]);
+    expect(result['components_to_swiftui'], .75);
+  });
+
+  test('animation changes geometry and control values through both reversals', () {
+    var width = ControlsPage.initial, level = .25;
+    for (var i = 0; i < 128; i++) {
+      final nextWidth = ControlsPage.widthAt(GalleryOp.animate, i);
+      final nextLevel = ControlsPage.levelAt(GalleryOp.animate, i);
+      expect((nextWidth - width).abs(), 8);
+      expect(nextWidth, inInclusiveRange(1032, 1288));
+      expect(nextLevel - level, (nextWidth - width) / 512);
+      expect(nextLevel, inInclusiveRange(.25, .75));
+      width = nextWidth;
+      level = nextLevel;
+    }
+    expect(width, ControlsPage.initial);
+    expect(level, .25);
+  });
+
+  test('scroll steps reach both viewport edges without repeating a frame', () {
+    final end = ControlsPage.height(ControlsPage.narrow) - ControlsPage.viewportHeight;
+    var y = 0.0;
+    for (var i = 0; i < 236; i++) {
+      final next = ControlsPage.offsetAt(i);
+      expect((next - y).abs(), 8);
+      expect(next, inInclusiveRange(0, end));
+      expect(ControlsPage.widthAt(GalleryOp.scroll, i), ControlsPage.narrow);
+      y = next;
+    }
+    expect(ControlsPage.offsetAt(58), end);
+    expect(y, 0);
   });
 
   test('standalone diagnostics exclude warmups and keep paired results separate', () async {

@@ -7,6 +7,7 @@ import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_zero/native_ui_zero.dart';
 
 import 'gallery.dart';
+import 'swiftui.dart';
 
 final _library = DynamicLibrary.open(Platform.environment['EVAL_APPKIT']!);
 final _measure = _library
@@ -62,12 +63,18 @@ Benchmark direct(Labels labels, Operation op) {
   );
 }
 
-Benchmark retained(Labels labels, Operation op) {
+Benchmark retained(Labels labels, Operation op, {bool components = false}) {
+  late ComponentLabels column;
   NativeElement? tree;
   late NativeElement last;
   void mount() {
     final root = tree = NativeElement.root();
-    last = labels.build(root);
+    if (components) {
+      column = ComponentLabels(labels);
+      last = column.build(root);
+    } else {
+      last = labels.build(root);
+    }
     root.layout(width: Labels.width, height: labels.height);
   }
 
@@ -85,7 +92,11 @@ Benchmark retained(Labels labels, Operation op) {
         case Operation.resize:
           tree!.layout(width: labels.widthAt(i), height: labels.height);
         case Operation.update:
-          last.text = labels.updateAt(i);
+          if (components) {
+            column.update(i);
+          } else {
+            last.text = labels.updateAt(i);
+          }
       }
     }),
     verify: (i) {
@@ -204,9 +215,11 @@ Future<void> main() => runNativeUi(
   title: 'Native UI · AppKit benchmarks',
   build: (_) {},
   onReady: (window) async {
+    final path = Platform.environment['EVAL_SWIFTUI'];
+    final swift = path == null ? null : SwiftUI(DynamicLibrary.open(path));
     final suite = EvalSuite(
       platform: 'appkit',
-      mode: 'Objective-C -O3 / Zero AOT',
+      mode: 'Objective-C -O3 / Zero AOT${swift == null ? "" : " / SwiftUI -O"}',
       warmup: setting('EVAL_WARMUP', 5),
       samples: setting('EVAL_SAMPLES', 30),
     );
@@ -215,15 +228,19 @@ Future<void> main() => runNativeUi(
       suite,
       baseline: (op) => direct(labels, op),
       nativeUi: (op) => retained(labels, op),
+      components: (op) => retained(labels, op, components: true),
+      swiftUI: swift == null ? null : (op) => swift.labels(labels, op),
     );
     final drag = _DragLabels(labels.count);
     await suite.compare(
       'labels/${labels.count}/drag',
       baseline: direct(drag, Operation.resize),
       nativeUi: retained(drag, Operation.resize),
+      components: retained(drag, Operation.resize, components: true),
+      swiftUI: swift?.labels(drag, Operation.resize),
     );
     await diagnose(suite, labels);
-    await runGallery(suite, _library);
+    await runGallery(suite, _library, swift);
     suite.save(Platform.environment['EVAL_OUTPUT']!);
     window.close();
   },

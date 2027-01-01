@@ -72,8 +72,13 @@ class _Surface {
     }
   }
 
-  Benchmark fixture(Labels labels, Operation op, {required bool retained}) {
-    final scene = LabelScene(labels, retained: retained);
+  Benchmark fixture(
+    Labels labels,
+    Operation op, {
+    required bool retained,
+    bool components = false,
+  }) {
+    final scene = LabelScene(labels, retained: retained, components: components);
     void mount() => pump(scene.mount());
     void clear() => pump(const SizedBox.shrink());
     return Benchmark(
@@ -117,6 +122,7 @@ Future<void> main() async {
       suite,
       baseline: (op) => surface.fixture(labels, op, retained: false),
       nativeUi: (op) => surface.fixture(labels, op, retained: true),
+      components: (op) => surface.fixture(labels, op, retained: true, components: true),
     );
     final gallery = _Surface(gallerySize);
     await runGallery(suite, gallery.pump);

@@ -461,9 +461,10 @@ for local bounds and scrolling.
 
 ## Compare performance
 
-Run `tool/eval.sh flutter` or `tool/eval.sh appkit` for direct and Native UI
-versions of a label column and a responsive controls page. On macOS, use
-`tool/eval.sh all --release` for both release runners. The
+Run `tool/eval.sh flutter` or `tool/eval.sh appkit` for a label column and
+a responsive controls page. On Apple Silicon with macOS 15 or newer,
+`tool/eval.sh all --release` compares direct Flutter, AppKit, SwiftUI and
+Native UI, including deterministic scroll and animation steps. The
 [evaluation package](packages/native_ui_eval) records raw samples, medians and
 p95 for mounting, resizing, stacking panels and updating controls and text.
 For gallery workloads, `components_to_native_ui` compares the component

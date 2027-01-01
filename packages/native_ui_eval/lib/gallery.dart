@@ -6,7 +6,7 @@ import 'package:native_ui_signals/native_ui_signals.dart' as c;
 
 import 'native_ui_eval.dart';
 
-enum GalleryOp { mount, resize, stack, controls, update }
+enum GalleryOp { mount, resize, stack, controls, update, animate, scroll }
 
 /// Sizes selected to give integer frames with both Yoga and Flutter.
 abstract final class ControlsPage {
@@ -18,14 +18,25 @@ abstract final class ControlsPage {
   static const title = 'Controls';
   static String status(bool high) => high ? 'Monitor balance · 75%' : 'Balance · 25%';
 
+  // Step one deterministic frame per sample. Include each endpoint once
+  // so every sample changes both the size and value, even after warmup.
+  static int _triangle(int i, int span) => span - ((i + 1) % (2 * span) - span).abs();
+  static const viewportHeight = 400.0;
+  static double offsetAt(int i) => 8.0 * _triangle(i, (height(narrow) - viewportHeight) ~/ 8);
+
   static double widthAt(GalleryOp op, int i) => switch (op) {
+    GalleryOp.animate => initial + 8 * _triangle(i, 32),
+    GalleryOp.scroll => narrow,
     GalleryOp.resize when i.isEven => wide,
     GalleryOp.stack when i.isEven => narrow,
     _ => initial,
   };
 
-  static bool highAt(GalleryOp op, int i) =>
-      (op == GalleryOp.controls || op == GalleryOp.update) && i.isEven;
+  static double levelAt(GalleryOp op, int i) => switch (op) {
+    GalleryOp.animate => .25 + _triangle(i, 32) / 64,
+    GalleryOp.controls || GalleryOp.update when i.isEven => .75,
+    _ => .25,
+  };
 
   static double bodyHeight(double width) => width < breakpoint ? 2 * panelHeight + 24 : panelHeight;
   static double height(double width) => 152 + bodyHeight(width);
@@ -35,6 +46,7 @@ abstract final class ControlsPage {
     required Benchmark Function(GalleryOp) baseline,
     required Benchmark Function(GalleryOp) nativeUi,
     required Benchmark Function(GalleryOp) components,
+    Benchmark Function(GalleryOp)? swiftUI,
   }) async {
     for (final op in GalleryOp.values) {
       await suite.compare(
@@ -42,6 +54,7 @@ abstract final class ControlsPage {
         baseline: baseline(op),
         nativeUi: nativeUi(op),
         components: components(op),
+        swiftUI: swiftUI?.call(op),
       );
     }
   }
@@ -65,7 +78,7 @@ abstract class GalleryPage {
   }
 
   void mount(NativeElement root);
-  void update(bool high, {required bool status});
+  void update(double level, {required bool status});
 }
 
 class RetainedPage extends GalleryPage {
@@ -118,9 +131,9 @@ class RetainedPage extends GalleryPage {
   }
 
   @override
-  void update(bool high, {required bool status}) {
-    _slider.value = _meter.value = high ? 0.75 : 0.25;
-    if (status) _status.text = ControlsPage.status(high);
+  void update(double level, {required bool status}) {
+    _slider.value = _meter.value = level;
+    if (status) _status.text = ControlsPage.status(level == .75);
   }
 }
 
@@ -186,9 +199,9 @@ class ComponentPage extends GalleryPage {
   };
 
   @override
-  void update(bool high, {required bool status}) {
-    _level.value = high ? .75 : .25;
-    if (status) _high.value = high;
+  void update(double level, {required bool status}) {
+    _level.value = level;
+    if (status) _high.value = level == .75;
   }
 }
 

@@ -5,8 +5,14 @@ import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_eval_flutter/gallery.dart';
 import 'package:native_ui_eval_flutter/scene.dart';
 
-Benchmark fixture(WidgetTester tester, Labels labels, Operation op, {required bool retained}) {
-  final scene = LabelScene(labels, retained: retained);
+Benchmark fixture(
+  WidgetTester tester,
+  Labels labels,
+  Operation op, {
+  required bool retained,
+  bool components = false,
+}) {
+  final scene = LabelScene(labels, retained: retained, components: components);
   Future<void> mount() => tester.pumpWidget(scene.mount(), phase: EnginePhase.layout);
   Future<void> unmount() => tester.pumpWidget(const SizedBox.shrink(), phase: EnginePhase.layout);
 
@@ -45,6 +51,7 @@ void main() {
       suite,
       baseline: (op) => fixture(tester, labels, op, retained: false),
       nativeUi: (op) => fixture(tester, labels, op, retained: true),
+      components: (op) => fixture(tester, labels, op, retained: true, components: true),
     );
     await tester.binding.setSurfaceSize(gallerySize);
     await runGallery(

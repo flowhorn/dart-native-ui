@@ -14,13 +14,22 @@ class _Renderer extends ui.FlutterRenderer {
 
 /// Identical widgets and state changes for the widget test and macOS AOT runner.
 class LabelScene {
-  LabelScene(this.labels, {required this.retained});
+  LabelScene(this.labels, {required this.retained, this.components = false});
+  final bool components;
+  late ComponentLabels columnModel;
   final Labels labels;
   final bool retained;
   final width = ValueNotifier(Labels.width);
   late final title = ValueNotifier(labels.title(labels.count - 1));
   late ui.NativeElement last;
-  void build(ui.NativeElement root) => last = labels.build(root);
+  void build(ui.NativeElement root) {
+    if (components) {
+      columnModel = ComponentLabels(labels);
+      last = columnModel.build(root);
+    } else {
+      last = labels.build(root);
+    }
+  }
 
   Widget column() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -57,7 +66,9 @@ class LabelScene {
       case Operation.resize:
         width.value = labels.widthAt(i);
       case Operation.update:
-        if (retained) {
+        if (components) {
+          columnModel.update(i);
+        } else if (retained) {
           last.text = labels.updateAt(i);
         } else {
           title.value = labels.updateAt(i);

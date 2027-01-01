@@ -54,6 +54,14 @@ run_flutter() (
 run_appkit() (
   export EVAL_APPKIT="$out/direct.dylib" EVAL_OUTPUT="$out/appkit.json"
   xcrun clang -O3 -fobjc-arc -dynamiclib -framework AppKit "$bench/appkit/baseline.m" "$bench/appkit/gallery.m" -o "$EVAL_APPKIT"
+  if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 15 ]]; then
+    export EVAL_SWIFTUI="$out/swiftui.dylib"
+    xcrun swiftc -swift-version 6 -target arm64-apple-macosx15.0 -O -emit-library \
+      "$bench/swiftui/Fixtures.swift" -o "$EVAL_SWIFTUI"
+  else
+    echo "SwiftUI scroll position requires macOS 15. Running AppKit only." >&2
+    unset EVAL_SWIFTUI
+  fi
   dart run "$bench/appkit/main.dart"
 )
 

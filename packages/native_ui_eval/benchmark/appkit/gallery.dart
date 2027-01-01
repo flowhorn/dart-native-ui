@@ -5,17 +5,28 @@ import 'package:native_ui_eval/gallery.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_zero/native_ui_zero.dart';
 
-Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
+import 'swiftui.dart';
+
+Future<void> runGallery(EvalSuite suite, DynamicLibrary library, SwiftUI? swift) async {
   final measure = library
-      .lookupFunction<Double Function(Int32, Double, Bool), double Function(int, double, bool)>(
+      .lookupFunction<Double Function(Int32, Double, Double), double Function(int, double, double)>(
         'measurePage',
       );
   final verify = library
       .lookupFunction<
-        Bool Function(Pointer<Void>, Double, Bool, Bool),
-        bool Function(Pointer<Void>, double, bool, bool)
+        Bool Function(Pointer<Void>, Double, Double, Bool),
+        bool Function(Pointer<Void>, double, double, bool)
       >('verifyPage');
   final clear = library.lookupFunction<Void Function(), void Function()>('clearPage');
+
+  final attach = library
+      .lookupFunction<Void Function(Pointer<Void>, Double), void Function(Pointer<Void>, double)>(
+        'attachScroller',
+      );
+  final detach = library.lookupFunction<Void Function(), void Function()>('detachScroller');
+  final scroll = library.lookupFunction<Double Function(Double), double Function(double)>(
+    'scrollPage',
+  );
 
   Benchmark fixture(
     GalleryOp op, {
@@ -26,7 +37,9 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
     NativeElement? tree;
     late GalleryPage page;
 
+    Pointer<Void> handle() => retained ? (tree!.view as AppleView).handle : nullptr;
     void dispose() {
+      if (op == GalleryOp.scroll) detach();
       if (retained) {
         tree?.dispose();
         tree = null;
@@ -36,9 +49,14 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
     }
 
     double run(GalleryOp action, int i) {
-      final w = ControlsPage.widthAt(action, i);
-      final high = ControlsPage.highAt(action, i);
-      if (!retained) return measure(action.index, w, high);
+      if (action == GalleryOp.scroll) {
+        final us = scroll(ControlsPage.offsetAt(i));
+        if (us < 0) throw StateError('Scroll offset mismatch at $i');
+        return us;
+      }
+      final w = op == GalleryOp.scroll ? ControlsPage.narrow : ControlsPage.widthAt(action, i);
+      final level = ControlsPage.levelAt(action, i);
+      if (!retained) return measure(action.index, w, level);
       return timeSync(() {
         if (action == GalleryOp.mount) {
           tree = NativeElement.root();
@@ -48,7 +66,12 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
           case GalleryOp.mount || GalleryOp.resize || GalleryOp.stack:
             tree!.layout(width: w, height: ControlsPage.height(w));
           case GalleryOp.controls || GalleryOp.update:
-            page.update(high, status: action == GalleryOp.update);
+            page.update(level, status: action == GalleryOp.update);
+          case GalleryOp.animate:
+            tree!.layout(width: w, height: ControlsPage.height(w));
+            page.update(level, status: false);
+          case GalleryOp.scroll:
+            throw StateError('Scroll runs in the viewport');
         }
       });
     }
@@ -58,6 +81,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
           ? null
           : () {
               run(GalleryOp.mount, 0);
+              if (op == GalleryOp.scroll) attach(handle(), ControlsPage.viewportHeight);
               // Exposing the raw Yoga node opts out of local geometry reuse.
               if (fullLayout && tree!.style.yoga.isDirty) {
                 throw StateError('Expected a clean Yoga tree after mount');
@@ -65,10 +89,9 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
             },
       sample: (i) => run(op, i),
       verify: (i) {
-        final handle = retained ? (tree!.view as AppleView).handle : nullptr;
-        final high = ControlsPage.highAt(op, i);
+        final level = ControlsPage.levelAt(op, i);
         final w = ControlsPage.widthAt(op, i);
-        if (!verify(handle, w, high, op == GalleryOp.update && high)) {
+        if (!verify(handle(), w, level, op == GalleryOp.update && level == .75)) {
           throw StateError(
             'AppKit gallery verification failed for $op at $w (retained=$retained, sample $i)',
           );
@@ -84,6 +107,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
     baseline: (op) => fixture(op, retained: false),
     nativeUi: (op) => fixture(op, retained: true),
     components: (op) => fixture(op, retained: true, components: true),
+    swiftUI: swift?.gallery,
   );
 
   await suite.measure(

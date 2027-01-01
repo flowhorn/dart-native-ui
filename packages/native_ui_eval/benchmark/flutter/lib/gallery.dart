@@ -6,7 +6,7 @@ import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:native_ui_flutter/native_ui_flutter.dart' as ui;
 import 'package:native_ui_flutter_material/native_ui_flutter_material.dart';
 
-final gallerySize = Size(ControlsPage.wide, ControlsPage.height(ControlsPage.narrow));
+final gallerySize = Size(ControlsPage.initial + 256, ControlsPage.height(ControlsPage.narrow));
 
 /// The direct implementation uses only Material and Flutter layout widgets.
 class _DirectPage {
@@ -129,7 +129,10 @@ class _DirectPage {
 }
 
 class _Scene {
-  _Scene(this.retained, this.responsive, this.components);
+  _Scene(this.retained, this.responsive, this.components, this.scrolling);
+  final bool scrolling;
+  final viewport = GlobalKey();
+  final scroll = ScrollController(keepScrollOffset: false);
   final bool components;
   final bool responsive;
   final bool retained;
@@ -141,7 +144,7 @@ class _Scene {
 
   Widget mount() {
     if (retained) page = components ? ComponentPage() : RetainedPage();
-    return ValueListenableBuilder<double>(
+    final content = ValueListenableBuilder<double>(
       valueListenable: width,
       builder: (_, w, child) => SizedBox(
         width: w,
@@ -157,6 +160,17 @@ class _Scene {
               },
             )
           : direct.build(),
+    );
+    if (!scrolling) return content;
+    return SizedBox(
+      key: viewport,
+      width: ControlsPage.narrow,
+      height: ControlsPage.viewportHeight,
+      child: SingleChildScrollView(
+        controller: scroll,
+        physics: const ClampingScrollPhysics(),
+        child: content,
+      ),
     );
   }
 
@@ -197,13 +211,16 @@ class _Scene {
         visible.value = true;
       case GalleryOp.resize || GalleryOp.stack:
         width.value = ControlsPage.widthAt(op, i);
-      case GalleryOp.controls || GalleryOp.update:
-        final high = ControlsPage.highAt(op, i);
+      case GalleryOp.scroll:
+        scroll.jumpTo(ControlsPage.offsetAt(i));
+      case GalleryOp.controls || GalleryOp.update || GalleryOp.animate:
+        if (op == GalleryOp.animate) width.value = ControlsPage.widthAt(op, i);
+        final level = ControlsPage.levelAt(op, i);
         if (retained) {
-          page.update(high, status: op == GalleryOp.update);
+          page.update(level, status: op == GalleryOp.update);
         } else {
-          direct.level.value = high ? .75 : .25;
-          if (op == GalleryOp.update) direct.status.value = high;
+          direct.level.value = level;
+          if (op == GalleryOp.update) direct.status.value = level == .75;
         }
     }
   }
@@ -212,8 +229,8 @@ class _Scene {
     final root = key.currentContext! as Element;
     final box = root.findRenderObject()! as RenderBox;
     final w = ControlsPage.widthAt(op, i);
-    final high = ControlsPage.highAt(op, i);
-    final status = ControlsPage.status(high && op == GalleryOp.update);
+    final level = ControlsPage.levelAt(op, i);
+    final status = ControlsPage.status(level == .75 && op == GalleryOp.update);
     final stacked = w < ControlsPage.breakpoint;
     final panelWidth = stacked ? w - 48 : (w - 72) / 2;
     final rowWidth = panelWidth - 32;
@@ -222,6 +239,16 @@ class _Scene {
     var labels = 0;
     var foundStatus = false;
     Never fail(String why) => throw StateError('Gallery $op at $w (retained=$retained): $why');
+
+    if (scrolling) {
+      final clip = viewport.currentContext!.findRenderObject()! as RenderBox;
+      final offset = ControlsPage.offsetAt(i);
+      if (scroll.offset != offset ||
+          clip.size.height != ControlsPage.viewportHeight ||
+          box.localToGlobal(Offset.zero, ancestor: clip).dy != -offset) {
+        fail('expected offset $offset, got ${scroll.offset}');
+      }
+    }
 
     void visit(Element e) {
       final widget = e.widget;
@@ -247,7 +274,7 @@ class _Scene {
           widget is LinearProgressIndicator) {
         final p = count ~/ 6;
         final row = count++ % 6;
-        final value = high && p == 1 && row >= 4 ? .75 : .25;
+        final value = p == 1 && row >= 4 ? level : .25;
         final matches = switch (row) {
           0 => widget is Switch && widget.value,
           1 => widget is Checkbox && widget.value == false,
@@ -284,6 +311,7 @@ class _Scene {
   }
 
   void dispose() {
+    scroll.dispose();
     visible.dispose();
     width.dispose();
     direct.dispose();
@@ -299,7 +327,8 @@ Future<void> runGallery(EvalSuite suite, Pump pump) async {
     bool responsive = true,
     bool components = false,
   }) {
-    final scene = _Scene(retained, responsive, components);
+    final scene = _Scene(retained, responsive, components, op == GalleryOp.scroll);
+    if (op == GalleryOp.scroll) scene.width.value = ControlsPage.narrow;
     return Benchmark(
       prepare: () async {
         scene.visible.value = op != GalleryOp.mount;

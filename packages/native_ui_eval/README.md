@@ -1,7 +1,7 @@
 # native_ui_eval
 
-Compare a Native UI implementation with a direct implementation on the same host.
-The gallery workloads also compare the retained tree with widgets and signals.
+Compare direct AppKit, SwiftUI and Flutter with the Native UI retained API
+and the component tree with signals.
 The Flutter benchmark resolves its own dependencies. Both Flutter modes are
 independent of Yoga.
 
@@ -13,7 +13,7 @@ From the repository root, with the corresponding SDK installed, run
 tool/eval.sh flutter
 tool/eval.sh flutter --release
 tool/eval.sh appkit
-EVAL_ROWS=100 EVAL_WARMUP=10 EVAL_SAMPLES=100 tool/eval.sh all
+EVAL_ROWS=24 EVAL_WARMUP=40 EVAL_SAMPLES=300 tool/eval.sh all --release
 ```
 
 The debug runner uses the Flutter SDK. For release builds on macOS, install
@@ -23,7 +23,9 @@ generates a macOS application in `build/eval/flutter_runner`, builds it with
 `kReleaseMode` and exits after exporting its results. The script uses Python 3
 to validate and format the output. The AppKit runner requires the
 [Zero host prerequisites](../native_ui_zero), Xcode and an Apple Silicon Mac.
-The combined command skips AppKit on other machines. Defaults are 24 rows,
+On macOS 15 or newer, `appkit` and `all` also build the SwiftUI fixtures
+with Swift 6 and optimization enabled. The combined command skips the Apple
+runner on other machines. Defaults are 24 rows,
 5 warmups and 30 measured iterations per implementation and operation.
 
 Each run prints median and p95 in microseconds and writes the samples,
@@ -34,10 +36,34 @@ implementation. A zero baseline yields a null ratio. p95 uses nearest rank.
 
 ## What the results mean
 
-Each workload runs the direct version first, then retained Native UI and,
-when available, the component tree. Each version has independent warmups.
-The runners measure CPU work through layout. Window creation,
-startup, painting, GPU work and OS input delivery are outside these tests.
+Each workload runs the direct version first, followed by retained Native UI,
+components and SwiftUI when available. Each version has independent warmups.
+The timers measure elapsed time for synchronous work through layout. Window
+creation, startup, GPU presentation, vsync and OS input delivery are excluded.
+Avoid interpreting these results as FPS, dropped frames or touch latency.
+
+### SwiftUI
+
+The [SwiftUI fixtures](benchmark/swiftui/Fixtures.swift) run on the same macOS
+main thread as AppKit. They use `NSHostingView`, SwiftUI controls, Observation,
+a responsive stack and a SwiftUI scroll view. The runner passes identical
+sizes, values and scroll offsets to the different frameworks. Swift measures
+inside the library to exclude the FFI call. `appkit.json` includes the
+`swiftui` samples and `components_to_swiftui` median ratio. A ratio of 0.8
+means the components took 80% of SwiftUI's time for that workload.
+
+Mount includes creating a fresh hosting view. Each subsequent step updates
+the existing view and calls `layoutSubtreeIfNeeded()`. This forces SwiftUI to
+process each change separately. A live app may combine changes into one
+frame. AppKit can sometimes complete the same task with just a property
+setter. This comparison measures those different update paths together with
+their respective frameworks. It cannot isolate Yoga's contribution.
+
+The SwiftUI views record the displayed inputs when their bodies evaluate
+and observe the last label or final meter frame. The recording hooks run
+inside the timer. The runner checks these results and the visible scroll
+rectangle after the timer stops. The isolated AppKit target/action test
+and Yoga diagnostics have no SwiftUI counterpart.
 
 ### Responsive controls page
 
@@ -64,7 +90,23 @@ excludes navigation, hidden pages and gallery decoration.
 | `gallery/stack` | Alternate between 1032 × 500 and 620 × 872, changing the flex axis |
 | `gallery/controls` | Programmatically change the last slider and meter between 25% and 75% |
 | `gallery/update` | Change those controls and the status text, including intrinsic text layout |
+| `gallery/animate` | Advance one frame of a synchronized panel resize and slider/meter animation |
+| `gallery/scroll` | Scroll the stacked page by 8 points and process the viewport change |
 | `gallery/feedback` (AppKit) | Dispatch a slider action, read its value and write it to a progress bar |
+
+Animation uses a deterministic 64-step cycle. Width varies between 1032
+and 1288 points while the last slider and meter move from 25% to 75% and
+back. Each sample includes applying the interpolated values and layout.
+The framework animation clocks are excluded.
+
+The scroll fixture mounts the entire 620 × 872 stacked page in a 620 × 400
+viewport before sampling. The offset travels between 0 and 472 points in
+both directions. AppKit and its two Native UI variants share an
+`NSScrollView` and clip-view timer. SwiftUI uses `ScrollPosition.scrollTo`
+on its own `ScrollView`. Both Apple scroll fixtures use offscreen windows.
+Flutter uses `ScrollController.jumpTo` on a `SingleChildScrollView`. Each
+runner checks the resulting position every step. This measures scrolling
+existing content without virtualization or gesture recognition.
 
 - [Direct AppKit](benchmark/appkit/gallery.m) uses Objective-C frame arithmetic
   and native controls. Both Native UI variants use Yoga. All three verify
@@ -78,8 +120,8 @@ excludes navigation, hidden pages and gallery decoration.
   immediately on return. Direct AppKit uses an Objective-C target. Native UI
   uses a normal Dart `onChanged` callback and verifies it ran exactly once.
   The component variant uses `SignalControl<double>` to update the signal
-  shared with a `SignalProgressBar` synchronously. This measures dispatch and value transfer,
-  excluding drawing.
+  shared with a `SignalProgressBar` synchronously. This measures dispatch
+  and value transfer, excluding drawing.
 - [Direct Flutter](benchmark/flutter/lib/gallery.dart) uses Material widgets,
   `Flex`, `Expanded`, `LayoutBuilder` and value listeners. The retained page
   uses the gallery’s `MaterialRenderer` and shared `root.layoutBuilder` API.
@@ -94,14 +136,14 @@ excludes navigation, hidden pages and gallery decoration.
 
 ### Label column
 
-Both sides build a column of 24-point rows with 14-point labels.
+All variants build a column of 24-point rows with 14-point labels.
 
 | Workload | Timed work |
 | --- | --- |
 | mount | Create a fresh tree and lay it out at 320 points wide |
 | resize | Alternate the existing tree between 480 and 320 points |
 | update | Change the final label between its original text and Changed |
-| drag (AppKit) | Step the width one point at a time between 320 and 480, reversing at each endpoint |
+| drag (Apple runner) | Step the width one point at a time between 320 and 480, reversing at each endpoint |
 
 Setup, verification and disposal run outside the timers. Mount includes
 construction. Every iteration checks the final row's geometry. The suite
@@ -121,7 +163,7 @@ includes no platform startup, window creation, painting or GPU measurements.
   through the Dart tree, Yoga and native view bindings. Both implementations
   check the root and every native label frame after each resize and drag step.
 
-Compare within each pair. The two hosts use different build modes and
+Compare within each host. The runners use different build modes and
 measurement boundaries. Repeat on an idle machine before drawing conclusions.
 
 ## Diagnose an AppKit resize

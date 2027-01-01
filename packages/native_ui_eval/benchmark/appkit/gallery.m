@@ -113,16 +113,17 @@ static bool layoutPage(NSView *root, double width, bool check) {
          place(field, statusRect(field), check);
 }
 
-double measurePage(int operation, double width, bool high) {
+double measurePage(int operation, double width, double level) {
   @autoreleasepool {
     uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
     if (operation == 0) buildPage();
-    if (operation <= 2) {
+    if (operation <= 2 || operation == 5) {
       layoutPage(page, width, false);
-    } else {
-      balance.doubleValue = meter.doubleValue = high ? 0.75 : 0.25;
+    }
+    if (operation >= 3) {
+      balance.doubleValue = meter.doubleValue = level;
       if (operation == 4) {
-        status.stringValue = statusText(high);
+        status.stringValue = statusText(level == 0.75);
         status.frame = statusRect(status);
       }
     }
@@ -130,7 +131,7 @@ double measurePage(int operation, double width, bool high) {
   }
 }
 
-bool verifyPage(void *handle, double width, bool high, bool changed) {
+bool verifyPage(void *handle, double width, double level, bool changed) {
   @autoreleasepool {
     NSView *root = handle ? (__bridge NSView *)handle : page;
     if (root.subviews.count != 3 || root.subviews[1].subviews.count != 2 ||
@@ -145,7 +146,7 @@ bool verifyPage(void *handle, double width, bool high, bool changed) {
         if (i == 0 && (![control isKindOfClass:NSSwitch.class] || [(NSSwitch *)control state] != NSControlStateValueOn)) return false;
         if (i == 1 && (![control isKindOfClass:NSButton.class] || [(NSButton *)control state] != NSControlStateValueOff)) return false;
         if (i >= 2 && (![control isKindOfClass:i % 2 ? NSProgressIndicator.class : NSSlider.class] ||
-            [control doubleValue] != (high && p == 1 && i >= 4 ? 0.75 : 0.25))) return false;
+            [control doubleValue] != (p == 1 && i >= 4 ? level : 0.25))) return false;
       }
     }
     NSTextField *field = (NSTextField *)root.subviews[2].subviews[0];
@@ -203,4 +204,43 @@ double measureFeedback(void *sliderHandle, void *progressHandle, double value) {
 void clearFeedback(void) {
   source = nil;
   feedback = nil;
+}
+
+// A real AppKit clip view scrolls the already-laid-out page. All three
+// AppKit variants share this host and the same timer boundary.
+static NSScrollView *viewport;
+static NSWindow *scrollWindow;
+
+void attachScroller(void *handle, double height) {
+  NSView *root = handle ? (__bridge NSView *)handle : page;
+  viewport = [[NSScrollView alloc] initWithFrame:NSMakeRect(0, 0, root.frame.size.width, height)];
+  viewport.borderType = NSNoBorder;
+  viewport.drawsBackground = NO;
+  scrollWindow = [[NSWindow alloc] initWithContentRect:viewport.frame
+                                             styleMask:NSWindowStyleMaskBorderless
+                                               backing:NSBackingStoreBuffered defer:NO];
+  scrollWindow.contentView = viewport;
+  viewport.documentView = root;
+  [viewport layoutSubtreeIfNeeded];
+}
+
+double scrollPage(double y) {
+  @autoreleasepool {
+    NSClipView *clip = viewport.contentView;
+    if (!clip || clip.bounds.origin.y == y) return -1;
+    uint64_t start = clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
+    [clip scrollToPoint:NSMakePoint(0, y)];
+    [viewport reflectScrolledClipView:clip];
+    [viewport layoutSubtreeIfNeeded];
+    double us = (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start) / 1000.0;
+    NSRect visible = viewport.documentVisibleRect;
+    if (visible.origin.y != y || visible.size.height != viewport.frame.size.height) return -1;
+    return us;
+  }
+}
+
+void detachScroller(void) {
+  viewport.documentView = nil;
+  scrollWindow = nil;
+  viewport = nil;
 }
