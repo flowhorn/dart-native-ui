@@ -17,7 +17,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
       >('verifyPage');
   final clear = library.lookupFunction<Void Function(), void Function()>('clearPage');
 
-  Benchmark fixture(GalleryOp op, {required bool retained}) {
+  Benchmark fixture(GalleryOp op, {required bool retained, bool fullLayout = false}) {
     NativeElement? tree;
     late RetainedPage page;
 
@@ -53,6 +53,10 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
           ? null
           : () {
               run(GalleryOp.mount, 0);
+              // Exposing the raw Yoga node opts out of local geometry reuse.
+              if (fullLayout && tree!.style.yoga.isDirty) {
+                throw StateError('Expected a clean Yoga tree after mount');
+              }
             },
       sample: (i) => run(op, i),
       verify: (i) {
@@ -74,6 +78,11 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
     suite,
     baseline: (op) => fixture(op, retained: false),
     nativeUi: (op) => fixture(op, retained: true),
+  );
+
+  await suite.measure(
+    'gallery/update/full-layout',
+    fixture(GalleryOp.update, retained: true, fullLayout: true),
   );
 
   final prepareFeedback = library.lookupFunction<Void Function(), void Function()>(

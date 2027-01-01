@@ -7,6 +7,8 @@ import 'dart:ffi';
 import 'package:ffi/ffi.dart';
 import 'package:native_ui_core/apple.dart';
 
+export 'package:native_ui_core/apple.dart' show ControlConfig, ControlString, ControlStrings;
+
 @Native<Bool Function()>(symbol: 'nui_appkit_main_thread')
 external bool onMainThread();
 
@@ -83,45 +85,6 @@ external void resizeWindow(Handle window, double width, double height);
 
 @Native<Void Function(Handle)>(symbol: 'nui_appkit_close')
 external void closeWindow(Handle window);
-
-/// Lengths count UTF-16 code units, including any embedded NULs.
-final class ControlString extends Struct {
-  external Pointer<Utf16> data;
-  @IntPtr()
-  external int length;
-}
-
-final class ControlStrings extends Struct {
-  external Pointer<ControlString> data;
-  @IntPtr()
-  external int length;
-}
-
-/// Mirrors NUIConfig in controls.h. Zero unused fields. All buffers are
-/// borrowed only for the duration of createControl.
-final class ControlConfig extends Struct {
-  external Pointer<Utf8> kind;
-  @Double()
-  external double minimum;
-  @Double()
-  external double maximum;
-  @Double()
-  external double step;
-  @IntPtr()
-  external int pages;
-  @IntPtr()
-  external int divisions;
-  external ControlString title;
-  external ControlString label;
-  external ControlString symbol;
-  external ControlString style;
-  external ControlString placeholder;
-  external ControlString purpose;
-  external ControlStrings items;
-  external ControlStrings icons;
-  @Bool()
-  external bool back;
-}
 
 Handle createControl(Pointer<ControlConfig> config, Action action) =>
     _createControl(config, action, NativeApi.initializeApiDLData);

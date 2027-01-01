@@ -12,7 +12,15 @@ import 'bindings.dart' as ffi;
 export 'package:native_ui_core/apple.dart' show AppleView, AppleControl;
 export 'package:native_ui_core/native_ui_core.dart';
 
-part 'src/controls.dart';
+const _controls = AppleControlBindings(
+  createControl: ffi.createControl,
+  readDouble: ffi.readDouble,
+  writeDouble: ffi.writeDouble,
+  readInteger: ffi.readInteger,
+  writeInteger: ffi.writeInteger,
+  readString: ffi.readString,
+  writeString: ffi.writeString,
+);
 
 /// Creates AppKit views on the main thread of an existing application.
 final class AppKit extends ApplePlatform {
@@ -28,9 +36,9 @@ final class AppKit extends ApplePlatform {
         createGlass: ffi.createGlass,
         createLabel: ffi.createLabel,
         createButton: ffi.createButton,
-        createControl: _createControl,
-        readValue: _readValue,
-        writeValue: _writeValue,
+        createControl: _controls.create,
+        readValue: _controls.read,
+        writeValue: _controls.write,
         retainView: ffi.retainView,
         attach: ffi.addSubview,
         setText: ffi.setText,

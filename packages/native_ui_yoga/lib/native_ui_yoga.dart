@@ -16,8 +16,21 @@ final class YogaLayoutEngine implements LayoutEngine {
 
 /// Access advanced Yoga-only styling on native and DOM hosts.
 extension YogaStyles on LayoutStyle {
-  YogaNode get yoga => (this as _YogaNode)._generalStyle;
+  YogaNode get yoga {
+    final owner = this as _YogaNode;
+    // A raw handle can reach any node, bypassing our style tracking.
+    final root = owner._root;
+    root._simpleFlow = null;
+    if (root._textFrames != .none && root._viewport != null) {
+      root._calculate(root._viewport!);
+    }
+    return owner._generalStyle;
+  }
 }
+
+// Local frames stay readable through pending style edits. Only a tree with
+// no other edits may continue updating text without running Yoga again.
+enum _TextFrames { none, current, dirty }
 
 final class _YogaNode implements LayoutBuilderNode {
   _YogaNode(this.view, this._leaf) {
@@ -32,6 +45,7 @@ final class _YogaNode implements LayoutBuilderNode {
   ViewFrame? _applied;
   ViewSize? _viewport;
   bool _measured = false;
+  bool _localWidth = false;
 
   double Function(LayoutConstraints)? _builder;
   LayoutConstraints? _lastConstraints;
@@ -62,19 +76,22 @@ final class _YogaNode implements LayoutBuilderNode {
   bool _canStretch = true;
   bool _stretched = false;
   bool _fixedHeight = false;
+  // Null once a style could affect local text positioning or available width.
+  LayoutFlexDirection? _simpleFlow = .column;
+  _TextFrames _textFrames = .none;
   double _paddingBound = 0;
 
-  // Bring Yoga up to date before a mutation so its dirty flags and last
-  // computed geometry keep their usual meaning, even before relayout().
+  // Local text changes already dirtied Yoga. Invalidate reuse on mutation
+  // without measuring a view that may be in the middle of disposal.
   YogaNode get _edit {
     final root = _root;
+    if (root._textFrames == .current) root._textFrames = .dirty;
     if (root._stretched && root._viewport != null) root._calculate(root._viewport!);
     return node;
   }
 
-  // Raw handles can be held and mutated later, including via parent/children.
-  // Synchronize the backing Yoga tree before handing one out.
   YogaNode get _generalStyle {
+    _simpleFlow = null;
     _root._canStretch = false;
     return _edit;
   }
@@ -82,7 +99,12 @@ final class _YogaNode implements LayoutBuilderNode {
   @override
   List<LayoutStyle> get children => UnmodifiableListView(_children);
   @override
-  ViewFrame get frame => _root._stretched && _applied != null ? _applied! : node.layout;
+  ViewFrame get frame {
+    final root = _root;
+    final local = _localWidth && root._textFrames != .none;
+    return (local || root._stretched) && _applied != null ? _applied! : node.layout;
+  }
+
   @override
   bool get isDisposed => node.isDisposed;
 
@@ -108,10 +130,66 @@ final class _YogaNode implements LayoutBuilderNode {
     // the cache. New constraints can still measure its current text later.
     if (!_measured && relayout != null && _applied != null) {
       final root = _root;
-      if (root._viewport != null && !root.node.isDirty && !root.node.hasNewLayout) return;
+      if (root._viewport != null &&
+          (root._textFrames == .current || (!root.node.isDirty && !root.node.hasNewLayout))) {
+        return;
+      }
     }
+    if (_measured && relayout != null && _resizeText()) return;
     _edit.markDirty();
     relayout?.call();
+  }
+
+  // An unstyled, sole child of a fixed-height row stretched through plain
+  // columns has one free dimension. Yoga constrains its intrinsic width to
+  // the row width. Neither the row nor any sibling can move on a text edit.
+  bool _resizeText() {
+    final row = _parent;
+    final old = _applied;
+    if (row == null ||
+        row._simpleFlow != .row ||
+        !row._fixedHeight ||
+        row._children.length != 1 ||
+        row._paddingBound != 0 ||
+        _simpleFlow != .column ||
+        _paddingBound != 0 ||
+        _fixedHeight ||
+        old == null ||
+        old.left != 0 ||
+        old.top != 0 ||
+        old.height <= 0) {
+      return false;
+    }
+    for (var ancestor = row._parent; ancestor != null; ancestor = ancestor._parent) {
+      if (ancestor._simpleFlow != .column) return false;
+    }
+    final root = _root;
+    final viewport = root._viewport;
+    final box = row._applied;
+    if (viewport == null ||
+        !_exactWidth(viewport.width) ||
+        box == null ||
+        box.width <= 0 ||
+        old.height != box.height ||
+        root._textFrames == .dirty ||
+        (root._textFrames == .none && (root.node.isDirty || root.node.hasNewLayout))) {
+      return false;
+    }
+
+    // Dirty Yoga before measuring so even a failed native write can be
+    // retried. The next resize or style change will use the latest text.
+    root._textFrames = .dirty;
+    node.markDirty();
+    final width = math.min(view.intrinsicSize.width, box.width);
+    if (width < 0 || !_exactWidth(width)) return false;
+    if (old.width != width) {
+      final next = (left: 0.0, top: 0.0, width: width, height: old.height);
+      view.frame = next;
+      _applied = next;
+      _localWidth = true;
+    }
+    root._textFrames = .current;
+    return true;
   }
 
   @override
@@ -122,6 +200,7 @@ final class _YogaNode implements LayoutBuilderNode {
     }
     final size = (width: width, height: height);
     final previous = _viewport;
+    if (_textFrames == .current && previous == size) return;
     if (previous != null && !node.isDirty && !node.hasNewLayout) {
       if (previous == size) return;
       final delta = width - previous.width;
@@ -192,6 +271,7 @@ final class _YogaNode implements LayoutBuilderNode {
     }
     _apply(force: _stretched);
     _stretched = false;
+    _textFrames = .none;
     _viewport = size;
   }
 
@@ -204,6 +284,7 @@ final class _YogaNode implements LayoutBuilderNode {
       view.frame = next;
       _applied = next;
     }
+    _localWidth = false;
     if (_leaf) return;
     if (next.width != 0 || next.height != 0) {
       for (final child in _children) {
@@ -241,6 +322,7 @@ final class _YogaNode implements LayoutBuilderNode {
   set height(double value) {
     _edit.height = value;
     _fixedHeight = value.isFinite && value >= 0;
+    if (!_fixedHeight) _simpleFlow = null;
   }
 
   @override
@@ -280,10 +362,12 @@ final class _YogaNode implements LayoutBuilderNode {
   @override
   set gap(double value) => _edit.gap = value;
   @override
-  set flexDirection(LayoutFlexDirection value) =>
-      (value == .column ? _edit : _generalStyle).flexDirection = YogaFlexDirection.values.byName(
-        value.name,
-      );
+  set flexDirection(LayoutFlexDirection value) {
+    if (value != .column) _root._canStretch = false;
+    if (_simpleFlow != null) _simpleFlow = value;
+    _edit.flexDirection = YogaFlexDirection.values.byName(value.name);
+  }
+
   @override
   set flexWrap(LayoutWrap value) => _generalStyle.flexWrap = YogaWrap.values.byName(value.name);
   @override
@@ -303,8 +387,11 @@ final class _YogaNode implements LayoutBuilderNode {
   @override
   set display(LayoutDisplay value) => _generalStyle.display = YogaDisplay.values.byName(value.name);
   @override
-  void setMargin(LayoutEdge edge, double value) =>
-      _fixedInset(value).setMargin(YogaEdge.values.byName(edge.name), value);
+  void setMargin(LayoutEdge edge, double value) {
+    _simpleFlow = null;
+    _fixedInset(value).setMargin(YogaEdge.values.byName(edge.name), value);
+  }
+
   @override
   void setMarginPercent(LayoutEdge edge, double value) =>
       _generalStyle.setMarginPercent(YogaEdge.values.byName(edge.name), value);

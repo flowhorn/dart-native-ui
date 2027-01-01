@@ -8,6 +8,8 @@ import 'package:ffi/ffi.dart';
 
 import 'native_ui_core.dart';
 
+part 'src/apple_controls.dart';
+
 typedef Handle = Pointer<Void>;
 typedef Action = Pointer<NativeFunction<Void Function()>>;
 
@@ -174,11 +176,15 @@ final class AppleView implements NativeView {
   }
 
   @override
-  ViewSize get intrinsicSize => using((arena) {
-    final size = arena<Double>(2);
-    _platform._measure(handle, size);
-    return (width: size[0], height: size[1]);
-  });
+  ViewSize get intrinsicSize {
+    final size = malloc<Double>(2);
+    try {
+      _platform._measure(handle, size);
+      return (width: size[0], height: size[1]);
+    } finally {
+      malloc.free(size);
+    }
+  }
 
   @override
   set frame(ViewFrame value) {
@@ -198,7 +204,12 @@ final class AppleView implements NativeView {
     if (_kind != .label && _kind != .button) {
       throw StateError('Set text on labels and buttons only');
     }
-    using((arena) => _platform._setText(handle, value.toNativeUtf8(allocator: arena)));
+    final text = value.toNativeUtf8();
+    try {
+      _platform._setText(handle, text);
+    } finally {
+      malloc.free(text);
+    }
   }
 
   @override

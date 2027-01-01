@@ -59,6 +59,10 @@ bars. This fixture excludes navigation, hidden pages and gallery decoration.
 - [Direct AppKit](benchmark/appkit/gallery.m) uses Objective-C frame arithmetic
   and native controls. The retained version uses Yoga. Both versions verify
   the nested native frames, control states and status after every sample.
+- AppKit records `gallery/update/full-layout` under `diagnostics`. It exposes
+  the raw Yoga node before sampling to disable local text layout. Compare it
+  with the Native UI side of `gallery/update`. Both runs measure the new
+  status label, update the controls and verify the same native frames.
 - `gallery/feedback` isolates a pair of controls without a window or layout.
   It sets the slider before timing `sendAction:to:` and checks the meter
   immediately on return. Direct AppKit uses an Objective-C target. Native UI

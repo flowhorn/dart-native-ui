@@ -104,11 +104,6 @@ void *nui_uikit_retain_view(UIView *view) {
   return (__bridge_retained void *)view;
 }
 
-static id decode(const char *json) {
-  NSData *data = [NSData dataWithBytes:json length:strlen(json)];
-  return [NSJSONSerialization JSONObjectWithData:data options:NSJSONReadingFragmentsAllowed error:nil];
-}
-
 static void selectItem(UIButton *button, NSInteger index) {
   NUIMobileAction *target = targetFor(button);
   target.selection = index;
@@ -132,9 +127,8 @@ static void selectItem(UIButton *button, NSInteger index) {
   }
 }
 
-void *nui_uikit_control(const char *json, Action callback, void *api) {
-  NSDictionary *config = decode(json);
-  NSString *kind = config[@"kind"];
+void *nui_uikit_create_control(const NUIConfig *config, Action callback, void *api) {
+  NSString *kind = @(config->kind);
   NUIMobileAction *target = [NUIMobileAction new];
   if (callback) {
     target.owner = nuiOwner(api);
@@ -147,7 +141,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
   if ([kind isEqual:@"action"] || [kind isEqual:@"icon"]) {
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     if (@available(iOS 15.0, *)) {
-      NSString *style = config[@"style"];
+      NSString *style = nuiString(config->style);
       UIButtonConfiguration *appearance = [UIButtonConfiguration plainButtonConfiguration];
       if ([style isEqual:@"filled"]) appearance = [UIButtonConfiguration filledButtonConfiguration];
       if ([style isEqual:@"bordered"] || [style isEqual:@"glass"])
@@ -158,8 +152,8 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
       appearance.imagePadding = 6;
       button.configuration = appearance;
     }
-    if (config[@"symbol"]) [button setImage:[UIImage systemImageNamed:config[@"symbol"]] forState:UIControlStateNormal];
-    button.accessibilityLabel = config[@"label"];
+    if (config->symbol.data) [button setImage:[UIImage systemImageNamed:nuiString(config->symbol)] forState:UIControlStateNormal];
+    button.accessibilityLabel = nuiString(config->label);
     events = UIControlEventTouchUpInside;
     view = button;
   } else if ([kind isEqual:@"toggleButton"] || [kind isEqual:@"disclosure"]) {
@@ -169,7 +163,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
       [button setImage:[UIImage systemImageNamed:@"chevron.down"] forState:UIControlStateSelected];
       button.accessibilityLabel = @"Show details";
     } else {
-      [button setTitle:config[@"title"] forState:UIControlStateNormal];
+      [button setTitle:nuiString(config->title) forState:UIControlStateNormal];
       [button setImage:[UIImage systemImageNamed:@"checkmark"] forState:UIControlStateSelected];
     }
     target.checkbox = YES;
@@ -179,7 +173,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     UIStackView *stack = [UIStackView new];
     stack.axis = UILayoutConstraintAxisVertical;
     stack.distribution = UIStackViewDistributionFillEqually;
-    for (NSString *name in config[@"items"]) {
+    for (NSString *name in nuiStrings(config->items)) {
       UIButton *option = [UIButton buttonWithType:UIButtonTypeSystem];
       option.tag = stack.arrangedSubviews.count;
       option.contentHorizontalAlignment = UIControlContentHorizontalAlignmentLeading;
@@ -192,19 +186,19 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     view = stack;
   } else if ([kind isEqual:@"discrete"]) {
     UISlider *slider = [UISlider new];
-    slider.maximumValue = [config[@"divisions"] floatValue];
+    slider.maximumValue = config->divisions;
     view = slider;
   } else if ([kind isEqual:@"combo"]) {
     if (@available(iOS 14.0, *)) {
       UITextField *field = [UITextField new];
       field.borderStyle = UITextBorderStyleRoundedRect;
-      field.placeholder = config[@"placeholder"];
+      field.placeholder = nuiString(config->placeholder);
       UIButton *menu = [UIButton buttonWithType:UIButtonTypeSystem];
       [menu setImage:[UIImage systemImageNamed:@"chevron.down"] forState:UIControlStateNormal];
       menu.frame = CGRectMake(0, 0, 36, 34);
       NSMutableArray *actions = [NSMutableArray array];
       __weak UITextField *weakField = field;
-      for (NSString *name in config[@"items"]) {
+      for (NSString *name in nuiStrings(config->items)) {
         [actions addObject:[UIAction actionWithTitle:name image:nil identifier:nil handler:^(UIAction *sender) {
           UITextField *current = weakField;
           if (!current || !targetFor(current)) return;
@@ -237,7 +231,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     } else return NULL;
   } else if ([kind isEqual:@"pages"]) {
     UIPageControl *pages = [UIPageControl new];
-    pages.numberOfPages = [config[@"pages"] integerValue];
+    pages.numberOfPages = config->pages;
     pages.pageIndicatorTintColor = UIColor.tertiaryLabelColor;
     pages.currentPageIndicatorTintColor = UIColor.labelColor;
     view = pages;
@@ -245,18 +239,18 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     view = [[UISegmentedControl alloc] initWithItems:@[@"0", @"1", @"2", @"3", @"4", @"5"]];
   } else if ([kind isEqual:@"slider"]) {
     UISlider *slider = [UISlider new];
-    slider.minimumValue = [config[@"min"] floatValue];
-    slider.maximumValue = [config[@"max"] floatValue];
+    slider.minimumValue = config->minimum;
+    slider.maximumValue = config->maximum;
     view = slider;
   } else if ([kind isEqual:@"stepper"]) {
     UIStepper *stepper = [UIStepper new];
-    stepper.minimumValue = [config[@"min"] doubleValue];
-    stepper.maximumValue = [config[@"max"] doubleValue];
-    stepper.stepValue = [config[@"step"] doubleValue];
+    stepper.minimumValue = config->minimum;
+    stepper.maximumValue = config->maximum;
+    stepper.stepValue = config->step;
     view = stepper;
   } else if ([kind isEqual:@"sidebar"] || [kind isEqual:@"list"]) {
-    target.items = config[@"items"];
-    target.icons = config[@"icons"];
+    target.items = nuiStrings(config->items);
+    target.icons = nuiStrings(config->icons);
     UITableView *table = [[UITableView alloc] initWithFrame:(CGRect){0} style:([kind isEqual:@"list"] ? UITableViewStylePlain : UITableViewStyleInsetGrouped)];
     table.delegate = target;
     table.dataSource = target;
@@ -265,7 +259,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
   } else if ([kind isEqual:@"navigation"]) {
     UINavigationBar *bar = [UINavigationBar new];
     UINavigationItem *item = [[UINavigationItem alloc] initWithTitle:@""];
-    if ([config[@"back"] boolValue]) {
+    if (config->back) {
       item.leftBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"Back"
           style:UIBarButtonItemStylePlain target:target action:@selector(changed:)];
     }
@@ -274,7 +268,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
   } else if ([kind isEqual:@"tabs"]) {
     UITabBar *bar = [UITabBar new];
     NSMutableArray *items = [NSMutableArray array];
-    for (NSString *title in config[@"items"]) {
+    for (NSString *title in nuiStrings(config->items)) {
       UITabBarItem *item = [[UITabBarItem alloc] initWithTitle:title image:nil tag:items.count];
       [items addObject:item];
     }
@@ -282,12 +276,12 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     bar.delegate = target;
     view = bar;
   } else if ([kind isEqual:@"segments"]) {
-    view = [[UISegmentedControl alloc] initWithItems:config[@"items"]];
+    view = [[UISegmentedControl alloc] initWithItems:nuiStrings(config->items)];
   } else if ([kind isEqual:@"picker"] || [kind isEqual:@"menu"]) {
     if (@available(iOS 14.0, *)) {
-      target.items = config[@"items"];
+      target.items = nuiStrings(config->items);
       UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
-      [button setTitle:config[@"title"] forState:UIControlStateNormal];
+      [button setTitle:nuiString(config->title) forState:UIControlStateNormal];
       view = button;
     } else return NULL;
   } else if ([kind isEqual:@"calendar"]) {
@@ -315,7 +309,7 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     view = image;
   } else if ([kind isEqual:@"search"]) {
     UISearchBar *search = [UISearchBar new];
-    search.placeholder = config[@"placeholder"];
+    search.placeholder = nuiString(config->placeholder);
     search.searchBarStyle = UISearchBarStyleMinimal;
     search.delegate = target;
     view = search;
@@ -331,8 +325,8 @@ void *nui_uikit_control(const char *json, Action callback, void *api) {
     view = editor;
   } else if ([kind isEqual:@"text"] || [kind isEqual:@"secure"]) {
     UITextField *field = [UITextField new];
-    configureField(field, config[@"purpose"], target);
-    field.placeholder = config[@"placeholder"];
+    configureField(field, nuiString(config->purpose), target);
+    field.placeholder = nuiString(config->placeholder);
     field.secureTextEntry = [kind isEqual:@"secure"];
     field.borderStyle = UITextBorderStyleRoundedRect;
     events = UIControlEventEditingChanged;
@@ -380,90 +374,105 @@ static CGSize nuiSize(UIView *view) {
   return size;
 }
 
-void nui_uikit_write(UIView *view, const char *json) {
-  id value = decode(json);
+void nui_uikit_write_double(UIView *view, double value) {
+  if (IS(UISlider)) AS(UISlider).value = value;
+  else if (IS(UIStepper)) AS(UIStepper).value = value;
+  else if (IS(UIProgressView)) {
+    AS(UIProgressView).progress = value;
+    if ([targetFor(view).kind isEqual:@"level"]) AS(UIProgressView).progressTintColor =
+        value >= 0.9 ? UIColor.systemRedColor :
+        value >= 0.7 ? UIColor.systemOrangeColor : UIColor.systemGreenColor;
+  }
+}
+
+double nui_uikit_read_double(UIView *view) {
+  if (IS(UISlider)) return AS(UISlider).value;
+  if (IS(UIStepper)) return AS(UIStepper).value;
+  return AS(UIProgressView).progress;
+}
+
+void nui_uikit_write_integer(UIView *view, int64_t value) {
   if (@available(iOS 14.0, *)) {
     if (IS(UIColorWell)) {
-      NSInteger rgb = [value integerValue];
-      AS(UIColorWell).selectedColor = [UIColor colorWithRed:nuiChannel(rgb, 16)
-          green:nuiChannel(rgb, 8) blue:nuiChannel(rgb, 0) alpha:1];
+      AS(UIColorWell).selectedColor = [UIColor colorWithRed:nuiChannel(value, 16)
+          green:nuiChannel(value, 8) blue:nuiChannel(value, 0) alpha:1];
       return;
     }
   }
-  NUIMobileAction *target = targetFor(view);
   if (IS(UIStackView)) {
-    target.selection = [value integerValue];
+    targetFor(view).selection = value;
     for (UIButton *option in AS(UIStackView).arrangedSubviews)
-      option.selected = option.tag == target.selection;
-  } else if ([target.kind isEqual:@"action"]) [AS(UIButton) setTitle:value forState:UIControlStateNormal];
-  else if ([target.kind isEqual:@"icon"]) {
-    target.symbol = value;
-    [AS(UIButton) setImage:[UIImage systemImageNamed:value] forState:UIControlStateNormal];
+      option.selected = option.tag == value;
   } else if (IS(UITableView)) {
-    NSIndexPath *index = [NSIndexPath indexPathForRow:[value integerValue] inSection:0];
+    NSIndexPath *index = [NSIndexPath indexPathForRow:value inSection:0];
     [AS(UITableView) selectRowAtIndexPath:index animated:NO scrollPosition:UITableViewScrollPositionNone];
-  } else if (IS(UINavigationBar)) AS(UINavigationBar).topItem.title = value;
-  else if (IS(UITabBar)) AS(UITabBar).selectedItem = AS(UITabBar).items[[value integerValue]];
-  else if (IS(UITextView)) AS(UITextView).text = value;
-  else if (IS(UIPageControl)) AS(UIPageControl).currentPage = [value integerValue];
-  else if (IS(UIButton) && targetFor(view).checkbox) AS(UIButton).selected = [value boolValue];
-  else if (IS(UITextField)) AS(UITextField).text = value;
-  else if (IS(UISearchBar)) AS(UISearchBar).text = value;
-  else if (IS(UISwitch)) AS(UISwitch).on = [value boolValue];
-  else if (IS(UISegmentedControl)) AS(UISegmentedControl).selectedSegmentIndex = [value integerValue];
-  else if (IS(UIButton)) selectItem(AS(UIButton), [value integerValue]);
-  else if (IS(UIDatePicker)) AS(UIDatePicker).date = [NSDate dateWithTimeIntervalSince1970:[value doubleValue]/1000];
-  else if (IS(UIStepper)) AS(UIStepper).value = [value doubleValue];
-  else if (IS(UISlider)) AS(UISlider).value = [value floatValue];
-  else if (IS(UIProgressView)) {
-    AS(UIProgressView).progress = [value floatValue];
-    if ([target.kind isEqual:@"level"]) AS(UIProgressView).progressTintColor =
-        [value doubleValue] >= 0.9 ? UIColor.systemRedColor :
-        [value doubleValue] >= 0.7 ? UIColor.systemOrangeColor : UIColor.systemGreenColor;
-  }
-  else if (IS(UIImageView)) {
-    targetFor(view).symbol = value;
-    AS(UIImageView).image = [UIImage systemImageNamed:value];
-  } else if (IS(UIActivityIndicatorView)) {
-    if ([value boolValue]) [AS(UIActivityIndicatorView) startAnimating];
+  } else if (IS(UITabBar)) AS(UITabBar).selectedItem = AS(UITabBar).items[value];
+  else if (IS(UIPageControl)) AS(UIPageControl).currentPage = value;
+  else if (IS(UISwitch)) AS(UISwitch).on = value != 0;
+  else if (IS(UISegmentedControl)) AS(UISegmentedControl).selectedSegmentIndex = value;
+  else if (IS(UIButton)) {
+    if (targetFor(view).checkbox) AS(UIButton).selected = value != 0;
+    else selectItem(AS(UIButton), value);
+  } else if (IS(UIDatePicker)) AS(UIDatePicker).date = [NSDate dateWithTimeIntervalSince1970:value / 1000.0];
+  else if (IS(UISlider)) AS(UISlider).value = value;
+  else if (IS(UIActivityIndicatorView)) {
+    if (value) [AS(UIActivityIndicatorView) startAnimating];
     else [AS(UIActivityIndicatorView) stopAnimating];
   }
 }
 
-char *nui_uikit_read(UIView *view) {
-  id value = nil;
+int64_t nui_uikit_read_integer(UIView *view) {
   if (@available(iOS 14.0, *)) {
     if (IS(UIColorWell)) {
       CGFloat r = 0, g = 0, b = 0;
       [AS(UIColorWell).selectedColor getRed:&r green:&g blue:&b alpha:NULL];
-      value = nuiRGB(r, g, b);
+      return nuiRGB(r, g, b);
     }
   }
-  NUIMobileAction *target = targetFor(view);
-  if (IS(UIStackView)) value = @(target.selection);
-  else if ([target.kind isEqual:@"action"]) value = [AS(UIButton) titleForState:UIControlStateNormal];
-  else if ([target.kind isEqual:@"icon"]) value = target.symbol;
-  else if ([target.kind isEqual:@"discrete"]) value = @(lroundf(AS(UISlider).value));
-  else if (IS(UITableView)) value = @(AS(UITableView).indexPathForSelectedRow.row);
-  else if (IS(UINavigationBar)) value = AS(UINavigationBar).topItem.title;
-  else if (IS(UITabBar)) value = @(AS(UITabBar).selectedItem.tag);
+  if (IS(UIStackView)) return targetFor(view).selection;
+  if (IS(UISlider)) return lroundf(AS(UISlider).value);
+  if (IS(UITableView)) return AS(UITableView).indexPathForSelectedRow.row;
+  if (IS(UITabBar)) return AS(UITabBar).selectedItem.tag;
+  if (IS(UIPageControl)) return AS(UIPageControl).currentPage;
+  if (IS(UISwitch)) return AS(UISwitch).on;
+  if (IS(UISegmentedControl)) return AS(UISegmentedControl).selectedSegmentIndex;
+  if (IS(UIButton)) {
+    NUIMobileAction *target = targetFor(view);
+    return target.checkbox ? AS(UIButton).selected : target.selection;
+  }
+  if (IS(UIDatePicker)) return llround(AS(UIDatePicker).date.timeIntervalSince1970 * 1000);
+  return AS(UIActivityIndicatorView).isAnimating;
+}
+
+void nui_uikit_write_string(UIView *view, const unichar *data, intptr_t length) {
+  NSString *value = [NSString stringWithCharacters:data length:length];
+  if (IS(UIButton)) {
+    NUIMobileAction *target = targetFor(view);
+    if ([target.kind isEqual:@"icon"]) {
+      target.symbol = value;
+      [AS(UIButton) setImage:[UIImage systemImageNamed:value] forState:UIControlStateNormal];
+    } else [AS(UIButton) setTitle:value forState:UIControlStateNormal];
+  } else if (IS(UINavigationBar)) AS(UINavigationBar).topItem.title = value;
+  else if (IS(UITextView)) AS(UITextView).text = value;
+  else if (IS(UITextField)) AS(UITextField).text = value;
+  else if (IS(UISearchBar)) AS(UISearchBar).text = value;
+  else if (IS(UIImageView)) {
+    targetFor(view).symbol = value;
+    AS(UIImageView).image = [UIImage systemImageNamed:value];
+  }
+}
+
+NUIString nui_uikit_read_string(UIView *view) {
+  NSString *value = nil;
+  if (IS(UIButton)) {
+    NUIMobileAction *target = targetFor(view);
+    value = [target.kind isEqual:@"icon"] ? target.symbol : [AS(UIButton) titleForState:UIControlStateNormal];
+  } else if (IS(UINavigationBar)) value = AS(UINavigationBar).topItem.title;
   else if (IS(UITextView)) value = AS(UITextView).text ?: @"";
-  else if (IS(UIPageControl)) value = @(AS(UIPageControl).currentPage);
-  else if (IS(UIButton) && targetFor(view).checkbox) value = @(AS(UIButton).selected);
   else if (IS(UITextField)) value = AS(UITextField).text ?: @"";
   else if (IS(UISearchBar)) value = AS(UISearchBar).text ?: @"";
-  else if (IS(UISwitch)) value = @(AS(UISwitch).on);
-  else if (IS(UISegmentedControl)) value = @(AS(UISegmentedControl).selectedSegmentIndex);
-  else if (IS(UIButton)) value = @(targetFor(view).selection);
-  else if (IS(UIDatePicker)) value = @(AS(UIDatePicker).date.timeIntervalSince1970 * 1000);
-  else if (IS(UIStepper)) value = @(AS(UIStepper).value);
-  else if (IS(UISlider)) value = @(AS(UISlider).value);
-  else if (IS(UIProgressView)) value = @(AS(UIProgressView).progress);
   else if (IS(UIImageView)) value = targetFor(view).symbol;
-  else if (IS(UIActivityIndicatorView)) value = @(AS(UIActivityIndicatorView).isAnimating);
-  if (!value) return NULL;
-  NSData *data = [NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil];
-  return data ? strndup(data.bytes, data.length) : NULL;
+  return nuiCopyString(value);
 }
 #undef IS
 #undef AS

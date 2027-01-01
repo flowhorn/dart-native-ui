@@ -21,6 +21,16 @@ layout at the same viewport size. Text edits update the view immediately.
 If Yoga has never needed the leaf’s intrinsic size and the root is clean,
 the edit skips layout. A later change to content sizing measures the latest text.
 
+## Intrinsic text edits
+
+A fixed-height row stretched through regular columns can size its only
+unstyled label or button independently. The adapter measures the new text,
+caps its width at the row width and updates the native frame synchronously.
+The next resize or style change uses the latest text when Yoga runs again.
+The adapter falls back to full layout for siblings in the row, fractional
+widths, custom alignment, wrapping, pending style changes or exposed Yoga
+handles. The same rules apply to native and DOM hosts.
+
 ## Width changes
 
 For a clean stack of stretched columns with fixed-height leaves, the adapter

@@ -136,29 +136,6 @@ void *nui_appkit_retain_view(NSView *view) {
   return (__bridge_retained void *)view;
 }
 
-// Keep in sync with ControlConfig in bindings.dart. Configuration buffers
-// are borrowed from the Dart arena only while creating the control.
-typedef struct { unichar *data; intptr_t length; } NUIString;
-typedef struct { NUIString *data; intptr_t length; } NUIStrings;
-typedef struct {
-  const char *kind;
-  double minimum, maximum, step;
-  intptr_t pages, divisions;
-  NUIString title, label, symbol, style, placeholder, purpose;
-  NUIStrings items, icons;
-  bool back;
-} NUIConfig;
-
-static NSString *nuiString(NUIString value) {
-  return value.data ? [NSString stringWithCharacters:value.data length:value.length] : nil;
-}
-
-static NSArray<NSString *> *nuiStrings(NUIStrings list) {
-  NSMutableArray *values = [NSMutableArray arrayWithCapacity:list.length];
-  for (intptr_t i = 0; i < list.length; i++) [values addObject:nuiString(list.data[i])];
-  return values;
-}
-
 void *nui_appkit_create_control(const NUIConfig *config, Action callback, void *api) {
   NSString *kind = @(config->kind);
   NSView *view;
@@ -461,7 +438,7 @@ int64_t nui_appkit_read_integer(NSView *view) {
   if (target.items) return ((NSTableView *)AS(NSScrollView).documentView).selectedRow;
   if (IS(NSColorWell)) {
     NSColor *color = [AS(NSColorWell).color colorUsingColorSpace:NSColorSpace.sRGBColorSpace];
-    return nuiRGB(color.redComponent, color.greenComponent, color.blueComponent).integerValue;
+    return nuiRGB(color.redComponent, color.greenComponent, color.blueComponent);
   }
   if (IS(NSSwitch)) return AS(NSSwitch).state == NSControlStateValueOn;
   if (IS(NSSegmentedControl)) return AS(NSSegmentedControl).selectedSegment;
@@ -499,14 +476,7 @@ NUIString nui_appkit_read_string(NSView *view) {
   else if (IS(NUINavigationBar)) value = AS(NUINavigationBar).heading.stringValue;
   else if (IS(NSTextField)) value = AS(NSTextField).stringValue;
   else if (IS(NSScrollView)) value = ((NSTextView *)AS(NSScrollView).documentView).string;
-  if (!value) return (NUIString){0};
-
-  // Return an owned copy, even for an empty string. NULL indicates failure.
-  NSUInteger length = value.length;
-  unichar *data = malloc(MAX(1, length) * sizeof(unichar));
-  if (!data) return (NUIString){0};
-  [value getCharacters:data range:NSMakeRange(0, length)];
-  return (NUIString){data, (intptr_t)length};
+  return nuiCopyString(value);
 }
 #undef IS
 #undef AS

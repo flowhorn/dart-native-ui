@@ -5,6 +5,7 @@ class _View implements NativeView {
   int measurements = 0;
   @override
   ViewSize get intrinsicSize {
+    if (disposed) throw StateError('Measured after disposal');
     measurements++;
     return (width: text.length * 10.0, height: 10);
   }
@@ -28,7 +29,8 @@ class _View implements NativeView {
   @override
   void activate() {}
   @override
-  void dispose() {}
+  void dispose() => disposed = true;
+  bool disposed = false;
 }
 
 class _Platform implements NativePlatform {
@@ -153,6 +155,117 @@ void main() {
     expect((second.view as _View).frame.width, 240);
     expect((second.view as _View).text, 'Hidden edit');
     expect(root.style.yoga.hasNewLayout, isFalse);
+  });
+
+  NativeElement status(NativeElement root) {
+    final row = root.container();
+    row.style
+      ..height = 32
+      ..flexDirection = .row;
+    return row.label('Initial');
+  }
+
+  test('isolated text frames track full Yoga through edits, clipping and resizing', () {
+    final fast = createTree(), full = createTree();
+    final labels = <NativeElement>[];
+    for (final root in [fast, full]) {
+      root.style
+        ..setPadding(.horizontal, 12)
+        ..gap = 8;
+      root.layoutBuilder((_, bounds) {});
+      root.container().style.widthPercent = 40;
+      labels.add(status(root.container()));
+      labels.add(status(root));
+    }
+    final raw = full.style.yoga;
+    for (final width in [340.0, 68.0, 25.0, 0.0, 105.5, 270.0]) {
+      for (final root in [fast, full]) {
+        root.layout(width: width, height: 140);
+      }
+      for (final value in ['A', 'Longer text', '', 'A very long message', 'End']) {
+        for (final label in labels) {
+          label.text = value;
+        }
+        for (var i = 0; i < 2; i++) {
+          expect(labels[i].frame, labels[i + 2].frame, reason: '$width / $value');
+          expect((labels[i].view as _View).frame, labels[i + 2].frame);
+        }
+        fast.relayout();
+        expect(raw.isDirty, isFalse);
+      }
+    }
+    expect(labels.first.style.yoga.layout, labels.first.frame);
+    expect(fast.style.yoga.isDirty, isFalse);
+  });
+
+  test('style edits, siblings and raw handles invalidate local text layout', () {
+    final root = createTree();
+    final first = status(root);
+    final second = status(root);
+    root.layout(width: 180, height: 100);
+    first.text = 'Hi';
+    expect(first.frame.width, 20);
+    root.children.first.style.height = 40;
+    second.text = 'There';
+    expect(second.frame.top, 0);
+    expect(root.children.last.frame.top, 40);
+    expect(first.frame.height, 40);
+    first.text = 'Hello';
+    final other = root.children.first.label('B');
+    first.text = 'ABC';
+    expect(other.frame.left, 30);
+    second.text = 'Edit';
+    final raw = second.style.yoga;
+    expect(raw.layout.width, 40);
+    raw.width = 100;
+    second.text = 'Long enough';
+    expect(second.frame.width, 100);
+    root.children.first.style.justifyContent = .center;
+    first.text = 'A';
+    expect(first.frame.left, 80);
+    expect(other.frame.left, 90);
+  });
+
+  test('local text updates can retry failed frames and dispose without remeasuring', () {
+    final root = createTree();
+    final label = status(root);
+    final view = label.view as _View;
+    root.layout(width: 300, height: 100);
+    label.text = 'One';
+    view.failNextFrame = true;
+    expect(() => label.text = 'Four', throwsStateError);
+    root.relayout();
+    expect(view.frame.width, 40);
+    label.text = 'Two';
+    expect(view.frame.width, 30);
+    final count = view.measurements;
+    label.dispose();
+    expect(view.measurements, count);
+    root.relayout();
+    expect(root.children.single.children, isEmpty);
+  });
+
+  test('insets, non-stretch alignment and raw Yoga on a sibling keep full layout', () {
+    final root = createTree();
+    final label = status(root);
+    final row = root.children.single;
+    row.style.setPadding(.left, 8);
+    root.layout(width: 110, height: 100);
+    label.text = 'Longer than the row';
+    expect(label.frame.left, 8);
+    expect(label.frame.width, 102);
+    root.style.alignItems = .flexStart;
+    label.text = 'Hi';
+    expect(row.frame.width, 28);
+    final another = createTree();
+    final other = status(another);
+    final sibling = another.container();
+    another.layout(width: 150, height: 80);
+    final handle = sibling.style.yoga;
+    handle.height = 42;
+    other.text = 'A';
+    expect(handle.layout.height, 42);
+    expect(other.frame.width, 10);
   });
 
   test('continuous column resizes match Yoga through padding and clipping', () {
