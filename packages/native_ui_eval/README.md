@@ -34,7 +34,76 @@ runtime information and summaries to `build/eval/flutter.json`, `build/eval/flut
 A median ratio of 1.2 means Native UI took 20% longer than the direct
 implementation. A zero baseline yields a null ratio. p95 uses nearest rank.
 
-## What the results mean
+## On-screen gallery
+
+Run `tool/eval.sh display` on an Apple Silicon Mac with macOS 15+, Xcode,
+the Flutter and Zero prerequisites above, and Screen Recording access for
+the invoking terminal. Keep the 1288 × 500 point content area fully visible
+on one display, leave the pointer outside the gallery and avoid other loads.
+The observer filters capture to the benchmark PID and window ID. It stores
+timestamps and region hashes only. The command opens and closes seven
+release apps in sequence and writes `build/eval/display.md`, `display.json`,
+per-app results, raw logs and frame hashes. It takes about four minutes on
+a 120 Hz display. For a longer comparison of selected apps, run
+
+```sh
+EVAL_SECONDS=15 EVAL_TARGETS=appkit,swiftui,zero tool/eval.sh display
+# Build and run the native baselines without a Flutter or Dart SDK
+EVAL_TARGETS=appkit,swiftui tool/eval.sh display
+```
+
+The standalone **swiftui** app uses Swift, SwiftUI, NSHostingView and the
+shared Objective-C display driver. It contains no Dart runtime, Flutter
+engine or Yoga. **appkit** uses Objective-C AppKit directly. **zero**
+and **zero-retained** use Zero AOT with Yoga and AppKit. **flutter**,
+**components** and **retained** use Flutter release on macOS, with direct
+Material, component and retained implementations respectively. Each process
+runs the same responsive two-panel gallery fixture. This covers the controls
+page, excluding navigation and hidden pages.
+
+The driver requests 60 Hz and then 120 Hz if supported by the window's screen.
+It leaves the macOS refresh mode unchanged. The system can vary refresh and
+the application can combine changes. Each phase has one second of warmup
+and four seconds of measurement by default. The shared display link supplies
+elapsed time to all targets. Each framework schedules its normal layout,
+drawing and presentation. Unlike the synchronous suite, SwiftUI is free to
+batch changes.
+
+| Phase | Visible change observed |
+| --- | --- |
+| Animation | Panel heading moves while width varies from 1032 to 1288 points and back and the slider and meter vary from 25% to 75% |
+| Scroll | Labels move through a 620 × 400 viewport at 480 points per second, reversing at each end of the stacked document |
+| Input | A synthetic space key toggles the slider, meter and footer about every 210 ms on an otherwise stationary page |
+
+A separate ScreenCaptureKit observer reads WindowServer display timestamps
+and compares sampled pixels in the relevant region. FPS counts changed
+images per elapsed second. The p95 gap measures spacing between changes.
+The estimated missed count is the positive difference between elapsed
+target slots and observed changes. It includes updates combined by the
+framework, adaptive refresh and possible capture loss. The raw capture
+count includes repeated content. A smaller capture count than the target
+limits conclusions about the app's own drops. The observer adds system
+load even though its CPU and memory are excluded from app totals.
+
+Input latency starts when the driver posts a local NSEvent and ends at the
+WindowServer timestamp of the changed footer. All targets use the same
+AppKit event monitor to trigger the update. A response must have a single
+visible transition between dispatch and the next key. The report counts
+unmatched events. This tests the event queue and visual response, excluding
+hardware, framework-specific key routing and physical pixel response.
+The request rate does not force the panel to refresh at a fixed frequency
+during the mostly idle input phase.
+
+CPU is the change in process user and system CPU time divided by wall time,
+with one busy core at 100%. Memory is the median and maximum sampled
+`ri_phys_footprint` at roughly 10 Hz. Both include the application runtime
+and shared driver, excluding other processes such as WindowServer.
+Results depend on display mode, system load and thermal state.
+
+Run the observer analysis tests with
+`python3 -m unittest discover packages/native_ui_eval/benchmark/display`.
+
+## Synchronous results
 
 Each workload runs the direct version first, followed by retained Native UI,
 components and SwiftUI when available. Each version has independent warmups.
@@ -44,6 +113,7 @@ Avoid interpreting these results as FPS, dropped frames or touch latency.
 
 ### SwiftUI
 
+In this suite Dart selects each input and calls a Swift library via FFI.
 The [SwiftUI fixtures](benchmark/swiftui/Fixtures.swift) run on the same macOS
 main thread as AppKit. They use `NSHostingView`, SwiftUI controls, Observation,
 a responsive stack and a SwiftUI scroll view. The runner passes identical

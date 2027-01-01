@@ -128,8 +128,8 @@ class _DirectPage {
   }
 }
 
-class _Scene {
-  _Scene(this.retained, this.responsive, this.components, this.scrolling);
+class GalleryScene {
+  GalleryScene(this.retained, this.responsive, this.components, this.scrolling);
   final bool scrolling;
   final viewport = GlobalKey();
   final scroll = ScrollController(keepScrollOffset: false);
@@ -215,13 +215,16 @@ class _Scene {
         scroll.jumpTo(ControlsPage.offsetAt(i));
       case GalleryOp.controls || GalleryOp.update || GalleryOp.animate:
         if (op == GalleryOp.animate) width.value = ControlsPage.widthAt(op, i);
-        final level = ControlsPage.levelAt(op, i);
-        if (retained) {
-          page.update(level, status: op == GalleryOp.update);
-        } else {
-          direct.level.value = level;
-          if (op == GalleryOp.update) direct.status.value = level == .75;
-        }
+        setLevel(ControlsPage.levelAt(op, i), status: op == GalleryOp.update);
+    }
+  }
+
+  void setLevel(double level, {required bool status}) {
+    if (retained) {
+      page.update(level, status: status);
+    } else {
+      direct.level.value = level;
+      if (status) direct.status.value = level == .75;
     }
   }
 
@@ -327,7 +330,7 @@ Future<void> runGallery(EvalSuite suite, Pump pump) async {
     bool responsive = true,
     bool components = false,
   }) {
-    final scene = _Scene(retained, responsive, components, op == GalleryOp.scroll);
+    final scene = GalleryScene(retained, responsive, components, op == GalleryOp.scroll);
     if (op == GalleryOp.scroll) scene.width.value = ControlsPage.narrow;
     return Benchmark(
       prepare: () async {

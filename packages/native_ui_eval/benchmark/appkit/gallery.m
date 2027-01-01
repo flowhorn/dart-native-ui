@@ -244,3 +244,5 @@ void detachScroller(void) {
   scrollWindow = nil;
   viewport = nil;
 }
+
+NSView *displayPage(void) { return page; }

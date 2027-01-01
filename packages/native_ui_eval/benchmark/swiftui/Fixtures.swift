@@ -264,3 +264,55 @@ public func measureSwiftUI(
     return elapsed
   }
 }
+
+#if DISPLAY_BENCHMARK
+  // The standalone Swift executable drives SwiftUI through normal run-loop
+  // transactions. No Dart, FFI driver or forced layout in this path.
+  @MainActor private final class Canvas: NSView {
+    override var isFlipped: Bool { true }
+  }
+
+  @main @MainActor private enum DisplayApp {
+    static let canvas = Canvas()
+    static var model = Model()
+    static var host: NSView!
+
+    static func main() {
+      let app = NSApplication.shared
+      app.setActivationPolicy(.regular)
+      let window = NSWindow(
+        contentRect: CGRect(x: 0, y: 0, width: 1288, height: 500), styleMask: .titled,
+        backing: .buffered, defer: false)
+      window.contentView = canvas
+      runDisplay(canvas) { phase, index in
+        MainActor.assumeIsolated {
+          DisplayApp.change(phase, Int(index))
+        }
+      }
+      app.run()
+    }
+
+    static func change(_ phase: Int32, _ i: Int) {
+      if i < 0 {
+        model = Model()
+        if phase == 1 {
+          host = Fixture.makeHost(ScrollingGallery(model: model, checks: Checks(), height: 872))
+          host.setFrameSize(CGSize(width: 620, height: 400))
+        } else {
+          host = Fixture.makeHost(Gallery(model: model, checks: Checks()))
+          host.setFrameSize(CGSize(width: 1032, height: 500))
+        }
+        canvas.subviews = [host]
+      } else if phase == 0 {
+        let t = 64 - abs(i % 128 - 64)
+        host.setFrameSize(CGSize(width: 1032 + 4 * t, height: 500))
+        model.level = 0.25 + Double(t) / 128
+      } else if phase == 1 {
+        model.position.scrollTo(y: CGFloat(4 * (118 - abs(i % 236 - 118))))
+      } else {
+        model.changed = i.isMultiple(of: 2)
+        model.level = model.changed ? 0.75 : 0.25
+      }
+    }
+  }
+#endif

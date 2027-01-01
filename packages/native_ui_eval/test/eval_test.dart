@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:native_ui_eval/display.dart';
 import 'package:native_ui_eval/gallery.dart';
 import 'package:native_ui_eval/native_ui_eval.dart';
 import 'package:test/test.dart';
@@ -39,6 +40,18 @@ void main() {
     expect(result['components_to_native_ui'], 1.5);
     expect(result['swiftui']['samples'], [4, 8, 12]);
     expect(result['components_to_swiftui'], .75);
+  });
+
+  test('display trajectories agree at 60 Hz and interpolate at 120 Hz', () {
+    for (var i = 0; i < 236; i++) {
+      final slot = (i + 1) * 2;
+      expect(animatedWidth(slot), ControlsPage.widthAt(GalleryOp.animate, i));
+      expect(animatedLevel(slot), ControlsPage.levelAt(GalleryOp.animate, i));
+      expect(scrollOffset(slot), ControlsPage.offsetAt(i));
+      expect((animatedWidth(slot) - animatedWidth(slot - 1)).abs(), 4);
+      expect((animatedLevel(slot) - animatedLevel(slot - 1)).abs(), 1 / 128);
+      expect((scrollOffset(slot) - scrollOffset(slot - 1)).abs(), 4);
+    }
   });
 
   test('animation changes geometry and control values through both reversals', () {

@@ -154,7 +154,7 @@ tools for compilation. It leaves the installed SDK unchanged.
 | [native_ui_components](packages/native_ui_components) | Declarative widgets, keyed reconciliation, local state and responsive builders |
 | [native_ui_signals](packages/native_ui_signals) | Optional signal bindings, computed values and scoped Watch builders |
 | [native_ui_core](packages/native_ui_core) | Shared tree, controls, layout contracts and Apple view ownership |
-| [native_ui_eval](packages/native_ui_eval) | Paired layout and update benchmarks against direct Flutter and AppKit |
+| [native_ui_eval](packages/native_ui_eval) | Layout and on-screen benchmarks against Flutter, AppKit and SwiftUI |
 | [native_ui_yoga](packages/native_ui_yoga) | Yoga layout for native and DOM views |
 | [native_ui_gallery](packages/native_ui_gallery) | The shared Dart gallery builder and its sample data |
 | [native_ui](packages/native_ui) | Runtime backend selection, a retained tree and Yoga layout |
@@ -470,6 +470,12 @@ p95 for mounting, resizing, stacking panels and updating controls and text.
 For gallery workloads, `components_to_native_ui` compares the component
 tree and signals with the same page built using the retained API. Compare
 each host with its own baseline.
+
+Run `tool/eval.sh display` separately to measure visible gallery updates,
+estimated missed frames, process CPU, physical footprint and synthetic
+key-to-display latency at 60 and, on supported displays, 120 Hz. This runs
+seven release processes in sequence, including standalone SwiftUI and
+AppKit executables. See the [display test setup](packages/native_ui_eval#on-screen-gallery).
 
 ## Verify
 
