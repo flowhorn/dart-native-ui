@@ -1,4 +1,5 @@
-import 'package:native_ui_core/tree.dart';
+import 'package:native_ui_core/tree.dart' as ui;
+import 'package:native_ui_signals/native_ui_signals.dart';
 
 import 'gallery_style.dart';
 import 'gallery_samples.dart' as samples;
@@ -7,32 +8,75 @@ import 'gallery_index.g.dart';
 part 'gallery_extras.dart';
 
 const _web = bool.fromEnvironment('dart.library.js_interop');
+const _subtitles = [
+  'Selection, values and feedback',
+  'Contact, formats and notes',
+  'Sidebar, page stack and tabs',
+  'Buttons, menus and indicators',
+  'Tables, suggestions and calendars',
+  'Native contact and address hints',
+  'AppKit and UIKit view bindings',
+];
 
-extension on NativeElement {
-  NativeElement row({double gap = 10}) {
-    final line = container();
-    line.style
-      ..flexDirection = .row
-      ..alignItems = .center
-      ..gap = gap;
-    return line;
+/// The host keeps this model across reassembly. Mounted widgets own their
+/// subscriptions, so replacing a host never keeps its views in the model.
+class _Model {
+  final page = signal(0);
+  final names = signal(0);
+  final message = signal('Drag the slider or choose a symbol to try a callback.');
+  final _defaults = <void Function()>[];
+  final _fields = <String, Signal<String>>{};
+
+  Signal<T> _input<T>(T initial) {
+    final value = signal(initial);
+    _defaults.add(() => value.value = initial);
+    return value;
   }
 
-  void expand() {
-    style
-      ..flexBasis = 0
-      ..flexGrow = 1
-      ..flexShrink = 1;
-  }
+  Signal<String> field(String id) => _fields.putIfAbsent(id, () => _input(''));
+  late final period = _input(1);
+  late final dots = _input(1);
+  late final symbol = _input(0);
+  late final color = _input(0x7464ed);
+  late final date = _input(samples.date);
+  late final time = _input(samples.date);
+  late final running = _input(true);
+  late final checked = _input(false);
+  late final count = _input(3.0);
+  late final rating = _input(4);
+  late final progress = _input(.65);
+  late final appointment = _input(samples.date);
+  late final notes = _input(samples.notes);
+  late final tab = _input(0);
+  late final pinned = _input(false);
+  late final share = _input(0);
+  late final priority = _input(1);
+  late final details = _input(false);
+  late final capacity = _input(6);
+  late final project = _input(2);
+  late final meeting = _input(samples.date);
+  late final kit = _input(0);
+  late final query = _input('');
+  late final selectedView = _input('NSButton');
+  int depth = 1;
+
+  void show(String text) => message.value = text.replaceAll('\n', ' ');
+
+  void reset() => batch(() {
+    for (final reset in _defaults) {
+      reset();
+    }
+    show('All controls and fields reset');
+  });
 }
 
-/// One retained tree keeps the pages' edits intact when navigating.
 class Gallery {
   Gallery({this.decorateView, this.markStatus});
-  final void Function(NativeView, GalleryStyle)? decorateView;
-  final void Function(NativeView)? markStatus;
-  _Body? _body;
-  late final sidebar = Sidebar(
+  final void Function(ui.NativeView, GalleryStyle)? decorateView;
+  final void Function(ui.NativeView)? markStatus;
+  final _model = _Model();
+  bool _built = false;
+  late final sidebar = ui.Sidebar(
     ['Controls', 'Fields', 'Navigation', 'Actions', 'Lists & dates', 'AutoFill', 'SDK browser'],
     icons: [
       'slider.horizontal.3',
@@ -43,51 +87,86 @@ class Gallery {
       'person.text.rectangle',
       'chevron.left.forwardslash.chevron.right',
     ],
-    onChanged: (index) => _body?._switchPage(index),
+    onChanged: _switchPage,
   );
 
   void build(NativeElement root) {
-    final body = _Body(sidebar, this);
-    body.build(root, _body);
-    _body = body;
+    _Body(this).mount(root);
+    if (_built) _model.show('Hot reloaded  ·  ${sidebar.items[_model.page.value]}');
+    _built = true;
+  }
+
+  void _switchPage(int index) {
+    _model.page.value = index;
+    _model.show(
+      [
+        '14 controls  ·  Selections and feedback',
+        '13 fields  ·  Edit a field to see its value here',
+        'Open a folder, go back or switch tabs to see which edits are kept.',
+        'Open Share or move the slider to change the capacity meter.',
+        'Select a project, choose a city or set a meeting date.',
+        'Each field sets a distinct native text content type.',
+        'Search both SDKs for a native view and select a class to inspect its binding.',
+      ][index],
+    );
   }
 }
 
-// Each successful build owns a fresh set of native views and callbacks.
+void _expand(NativeElement element) {
+  element.style
+    ..flexBasis = 0
+    ..flexGrow = 1
+    ..flexShrink = 1;
+}
+
+Widget _symbol(String name, [double? size]) =>
+    NativeControl<String>((_) => ui.SymbolImage(name)).onMount((e) {
+      if (size != null) {
+        e.style
+          ..width = size
+          ..height = size;
+      }
+    });
+
+/// The only native references are for host-specific decoration, responsive
+/// layout and the native navigation stack. Data flows through the model.
 class _Body {
-  _Body(this.sidebar, this.gallery);
+  _Body(this.gallery);
   final Gallery gallery;
-  NativeElement _styled(NativeElement element, GalleryStyle role) {
+  _Model get model => gallery._model;
+  void _show(String text) => model.show(text);
+  late final NativeElement _header, _heading, _naming;
+  late final ui.NavigationStack _stack;
+  final _rowLabels = <NativeElement>[];
+  final _pages = <NativeElement>[];
+  late final bool _dom;
+
+  Widget _styled(Widget child, GalleryStyle role) => child.onMount((element) {
     final backend = element.platform;
     if (backend is GalleryStyling) {
       backend.decorateGalleryView(element.view, role);
     } else {
       gallery.decorateView?.call(element.view, role);
     }
-    return element;
+  });
+
+  Widget _hint(String text, [double size = 12]) => _styled(Text(text, fontSize: size), .secondary);
+  Widget _readout(String Function() read) => _styled(SignalText(read), .number);
+
+  Widget _bind<T>(
+    Signal<T> state,
+    Widget Function(T, ValueChanged<T>) render,
+    String Function(T) describe,
+  ) {
+    void change(T value) {
+      state.value = value;
+      _show(describe(value));
+    }
+
+    return Watch((_) => render(state.value, change));
   }
 
-  final Sidebar sidebar;
-  int _pageIndex = 0;
-  int _depth = 1;
-  final _names = <NativeElement, List<String>>{};
-  final _resetters = <void Function()>[];
-  late final NativeElement _event;
-  late final NativeElement _header;
-  late final NativeElement _heading;
-  late final NativeElement _naming;
-  final _rowLabels = <NativeElement>[];
-  final _pages = <NativeElement>[];
-  String _selectedView = 'NSButton';
-  late final ControlElement<String> _symbol;
-  late final ControlElement<bool> _spinner;
-  late final ControlElement<double> _progress;
-
-  bool _ready = false;
-  late final NativeElement _title;
-  late final NativeElement _subtitle;
-
-  void _layout(LayoutContext context, LayoutConstraints constraints) {
+  void _layout(ui.LayoutContext context, LayoutConstraints constraints) {
     final width = constraints.maxWidth;
     final stacked = width < 840;
     final narrow = width < 580;
@@ -120,216 +199,6 @@ class _Body {
     }
   }
 
-  void build(NativeElement root, _Body? previous) {
-    root.layoutBuilder(_layout);
-    root.style
-      ..setPadding(.horizontal, 26)
-      ..setPadding(.vertical, 22)
-      ..gap = 18;
-
-    final header = _header = root.row(gap: 12);
-    final badge = _styled(header.container(), .accentBackground);
-    badge.style
-      ..width = 44
-      ..height = 44
-      ..alignItems = .center
-      ..justifyContent = .center;
-    badge.control(const SymbolImage('square.grid.2x2.fill'));
-    final title = _heading = header.container()..expand();
-    _title = _styled(title.label('Controls', fontSize: 23), .heading);
-    _subtitle = _styled(title.label('Selection, values and feedback', fontSize: 13), .secondary);
-    final naming = _naming = header.row(gap: 8)..expand();
-    naming.style.justifyContent = .flexEnd;
-    _styled(naming.label('Names', fontSize: 12), .secondary);
-    final names = naming.control(
-      SegmentedControl([
-        'Dart',
-        'AppKit',
-        'UIKit',
-        if (_web && root.platform is! GalleryStyling) 'DOM',
-      ], onChanged: _rename),
-      key: 'names',
-    );
-
-    final controls = _page(root);
-    _selection(_section(controls, 'checklist', 'Selection'));
-    _feedback(_section(controls, 'slider.horizontal.3', 'Values and feedback'));
-    final fields = _page(root);
-    _identity(_section(fields, 'person.crop.circle', 'Contact and account'));
-    _formats(_section(fields, 'text.cursor', 'Formats and notes'));
-
-    final navigation = _page(root);
-    _stackDemo(
-      _section(navigation, 'square.stack.3d.up', 'Navigation stack'),
-      previous?._depth ?? 1,
-    );
-    _tabDemo(_section(navigation, 'rectangle.3.group', 'Tabs'));
-    _actions(_page(root));
-    _lists(_page(root));
-    _contacts(_page(root));
-    _browser(_page(root), previous);
-
-    final footer = root.row();
-    final live = footer.glass(cornerRadius: 19)..expand();
-    live.style
-      ..height = 38
-      ..flexDirection = .row
-      ..alignItems = .center
-      ..setPadding(.horizontal, 14)
-      ..gap = 9;
-    live.control(const SymbolImage('waveform.path.ecg')).style
-      ..width = 18
-      ..height = 18;
-    _event = _styled(
-      live.label('Drag the slider or choose a symbol to try a callback.', fontSize: 13),
-      .secondary,
-    )..expand();
-    if (_web && root.platform is! GalleryStyling) gallery.markStatus?.call(_event.view);
-    _ready = true;
-    final resetButton = footer.button(
-      'Reset all',
-      onPressed: () {
-        for (final reset in _resetters) {
-          reset();
-        }
-        _show('All controls and fields reset');
-      },
-    );
-    _styled(resetButton, .glass);
-    if (previous != null) {
-      _switchPage(previous._pageIndex);
-      _rename(names.value);
-      _show('Hot reloaded  ·  ${sidebar.items[_pageIndex]}');
-    }
-  }
-
-  void _switchPage(int index) {
-    if (!_ready) return;
-    _pageIndex = index;
-    _title.text = sidebar.items[index];
-    _subtitle.text = [
-      'Selection, values and feedback',
-      'Contact, formats and notes',
-      'Sidebar, page stack and tabs',
-      'Buttons, menus and indicators',
-      'Tables, suggestions and calendars',
-      'Native contact and address hints',
-      'AppKit and UIKit view bindings',
-    ][index];
-    for (final (i, page) in _pages.indexed) {
-      page.style.display = i == index ? .flex : .none;
-    }
-    _pages[index].relayout();
-    _show(
-      [
-        '14 controls  ·  Selections and feedback',
-        '13 fields  ·  Edit a field to see its value here',
-        'Open a folder, go back or switch tabs to see which edits are kept.',
-        'Open Share or move the slider to change the capacity meter.',
-        'Select a project, choose a city or set a meeting date.',
-        'Each field sets a distinct native text content type.',
-        'Search both SDKs for a native view and select a class to inspect its binding.',
-      ][index],
-    );
-  }
-
-  void _stackDemo(NativeElement panel, int depth) {
-    final caption = _styled(panel.label('NavigationBar', fontSize: 12), .secondary);
-    _names[caption] = ['NavigationBar', 'NSStackView + NSButton', 'UINavigationBar'];
-    panel.style.setPadding(.vertical, 16);
-    panel.style.gap = 16;
-    final stack = NavigationStack(
-      panel,
-      onChanged: (title, depth) {
-        _depth = depth;
-        if (_ready) _show('Page $depth  ·  $title');
-      },
-    );
-    void present(NativeElement body, String icon, String title, String detail) {
-      body.style
-        ..alignItems = .center
-        ..justifyContent = .center
-        ..gap = 12;
-      body.control(SymbolImage(icon)).style
-        ..width = 56
-        ..height = 56;
-      _styled(body.label(title, fontSize: 20), .heading);
-      _styled(body.label(detail, fontSize: 13), .secondary);
-    }
-
-    void openNote() {
-      stack.push('Field notes', (body) {
-        present(body, 'doc.text.fill', 'Field notes', 'Page 3 of 3');
-        body.button('Back to library', onPressed: stack.popToRoot);
-      });
-    }
-
-    void openFolder() {
-      stack.push('Research', (body) {
-        present(body, 'folder.fill', 'Research', 'Page 2 of 3');
-        body.button('Open field notes', onPressed: openNote);
-      });
-    }
-
-    stack.push('Library', (body) {
-      present(body, 'books.vertical.fill', 'Project library', 'Page 1 of 3');
-      body.button('Open research folder', onPressed: openFolder);
-    });
-    if (depth >= 2) openFolder();
-    if (depth >= 3) openNote();
-    _resetters.add(stack.popToRoot);
-    _styled(panel.label('Back restores the previous page.', fontSize: 12), .secondary);
-  }
-
-  void _tabDemo(NativeElement panel) {
-    final caption = _styled(panel.label('TabBar', fontSize: 12), .secondary);
-    _names[caption] = ['TabBar', 'NSSegmentedControl', 'UITabBar'];
-    panel.style.setPadding(.vertical, 16);
-    panel.style.gap = 16;
-    final bodies = <NativeElement>[];
-    void select(int selected) {
-      for (final (index, body) in bodies.indexed) {
-        body.style.display = index == selected ? .flex : .none;
-      }
-      panel.relayout();
-    }
-
-    final tabs = _add(
-      panel,
-      TabBar(
-        [for (final item in samples.destinations) item.name],
-        onChanged: (i) {
-          select(i);
-          _show('Selected tab  ·  ${samples.destinations[i].name}');
-        },
-      ),
-    );
-    for (final item in samples.destinations) {
-      final body = panel.container()..expand();
-      bodies.add(body);
-      body.style
-        ..alignItems = .center
-        ..justifyContent = .center
-        ..gap = 12;
-      body.control(SymbolImage(item.icon)).style
-        ..width = 56
-        ..height = 56;
-      _styled(body.label(item.name, fontSize: 20), .heading);
-      _styled(body.label(item.detail, fontSize: 13), .secondary);
-      _add(
-        body,
-        TextField(
-          placeholder: 'Note for ${item.name}',
-          onChanged: (s) => _show('${item.name}  ·  ${s.runes.length} characters'),
-        ),
-        key: 'note.${item.name}',
-      ).style.width = 230;
-    }
-    select(tabs.value);
-    _resetters.add(() => select(0));
-    _styled(panel.label('Each tab keeps its own note.', fontSize: 12), .secondary);
-  }
-
   String _domName(String name) => switch (name) {
     'SegmentedControl' || 'TabBar' || 'PageControl' || 'Stepper' || 'Rating' => 'button group',
     'Picker' || 'MenuButton' || 'ListBox' => 'select',
@@ -356,302 +225,574 @@ class _Body {
     _ => name.contains('Button') ? 'button' : 'input · text',
   };
 
-  void _rename(int index) {
-    for (final entry in _names.entries) {
-      entry.key.text = index == 3 ? _domName(entry.value.first) : entry.value[index];
+  void mount(NativeElement root) {
+    _dom = _web && root.platform is! GalleryStyling;
+    root.layoutBuilder(_layout);
+    root.style
+      ..setPadding(.horizontal, 26)
+      ..setPadding(.vertical, 22)
+      ..gap = 18;
+    _topBar().mount(root);
+    for (final sections in [
+      [_selection(), _feedback()],
+      [_identity(), _formats()],
+      [_stackDemo(), _tabDemo()],
+      _actions(),
+      _lists(),
+      _contacts(),
+      _browser(),
+    ]) {
+      Row(gap: 20, flex: 1, crossAxisAlignment: .stretch, children: sections)
+          .onMount((page) {
+            _pages.add(page);
+            page.style.flexShrink = 1;
+          })
+          .mount(root);
     }
-    _show(
-      [
-        'Shared Dart names',
-        'AppKit class names',
-        'UIKit class names',
-        'Browser DOM elements',
-      ][index],
+    _footer().mount(root);
+    root.onDispose(
+      effect(() {
+        final index = model.page.value;
+        for (final (i, page) in _pages.indexed) {
+          page.style.display = i == index ? .flex : .none;
+        }
+        untracked(root.relayout);
+      }),
     );
   }
 
-  void _show(String text) => _event.text = text.replaceAll('\n', ' ');
+  Widget _topBar() => Row(
+    gap: 12,
+    children: [
+      _styled(
+        Container(
+          width: 44,
+          height: 44,
+          crossAxisAlignment: .center,
+          mainAxisAlignment: .center,
+          child: _symbol('square.grid.2x2.fill'),
+        ),
+        .accentBackground,
+      ),
+      Column(
+        flex: 1,
+        children: [
+          _styled(
+            SignalText(() => gallery.sidebar.items[model.page.value], fontSize: 23),
+            .heading,
+          ),
+          _styled(SignalText(() => _subtitles[model.page.value], fontSize: 13), .secondary),
+        ],
+      ).onMount((e) {
+        _heading = e;
+        e.style.flexShrink = 1;
+      }),
+      Row(
+        gap: 8,
+        flex: 1,
+        mainAxisAlignment: .flexEnd,
+        children: [
+          _hint('Names'),
+          _bind(
+            model.names,
+            (v, change) => SegmentedControl(
+              ['Dart', 'AppKit', 'UIKit', if (_dom) 'DOM'],
+              restorationId: 'names',
+              selection: v,
+              onChanged: change,
+            ),
+            (i) => [
+              'Shared Dart names',
+              'AppKit class names',
+              'UIKit class names',
+              'Browser DOM elements',
+            ][i],
+          ),
+        ],
+      ).onMount((e) {
+        _naming = e;
+        e.style.flexShrink = 1;
+      }),
+    ],
+  ).onMount((e) => _header = e);
 
-  void _selection(NativeElement panel) {
-    _add(
-      _row(panel, 'SegmentedControl', 'NSSegmentedControl', 'UISegmentedControl'),
-      SegmentedControl(
-        samples.periods,
-        selection: 1,
-        onChanged: (i) => _show('Period  ·  ${samples.periods[i]}'),
+  Widget _footer() => Row(
+    gap: 10,
+    children: [
+      Container(
+        glassRadius: 19,
+        height: 38,
+        direction: .row,
+        crossAxisAlignment: .center,
+        gap: 9,
+        flex: 1,
+        children: [
+          _symbol('waveform.path.ecg', 18),
+          _styled(SignalText(() => model.message.value, fontSize: 13), .secondary).onMount((e) {
+            _expand(e);
+            if (_dom) gallery.markStatus?.call(e.view);
+          }),
+        ],
+      ).onMount(
+        (e) => e.style
+          ..flexShrink = 1
+          ..setPadding(.horizontal, 14),
       ),
-      expand: true,
-    );
-    _add(
-      _row(panel, 'PageControl', 'NSSegmentedControl', 'UIPageControl'),
-      PageControl(pages: 5, selection: 1, onChanged: (i) => _show('Page ${i + 1} of 5')),
-      expand: true,
-    );
-    _add(
-      _row(panel, 'Picker', 'NSPopUpButton', 'UIButton + UIMenu'),
-      Picker(
-        samples.symbols.keys.toList(),
-        onChanged: (i) {
-          _symbol.value = samples.symbols.values.elementAt(i);
-          _show('Symbol  ·  ${samples.symbols.keys.elementAt(i)}');
-        },
+      _styled(
+        Button(
+          'Reset all',
+          onPressed: () {
+            _stack.popToRoot();
+            model.reset();
+          },
+        ),
+        .glass,
       ),
-      expand: true,
+    ],
+  );
+
+  Widget _name(String name, String mac, String ios, double size) => SignalText(
+    () => switch (model.names.value) {
+      1 => mac,
+      2 => ios,
+      3 => _domName(name),
+      _ => name,
+    },
+    fontSize: size,
+  );
+  Widget _caption(String name, String mac, String ios) =>
+      _styled(_name(name, mac, ios, 12), .secondary);
+
+  Widget _section(
+    String icon,
+    String name,
+    List<Widget> children, {
+    double gap = 0,
+    double vertical = 16,
+  }) => _Section(
+    icon: icon,
+    title: _styled(Text(name, fontSize: 15), .heading),
+    panel: _styled(Column(gap: gap, children: children), .panel).onMount(
+      (e) => e.style
+        ..flexGrow = 1
+        ..setPadding(.horizontal, _web ? 18 : 16)
+        ..setPadding(.vertical, vertical),
+    ),
+  );
+
+  Widget _rows(String icon, String name, List<Widget> rows) => _section(icon, name, [
+    for (final (i, row) in rows.indexed) ...[
+      if (i > 0) _styled(const SizedBox(height: 1), .separator),
+      row,
+    ],
+  ], vertical: 4);
+
+  Widget _row(
+    String name,
+    String mac,
+    String ios,
+    Widget control, {
+    Widget? before,
+    Widget? after,
+    bool expand = false,
+    double flex = 1,
+  }) => Row(
+    gap: 8,
+    flex: flex,
+    mainAxisAlignment: .flexEnd,
+    children: [
+      _name(name, mac, ios, 13).onMount((e) {
+        _rowLabels.add(e);
+        if (_web || e.platform is GalleryStyling) {
+          e.style.flexShrink = 1;
+          if (expand) e.style.maxWidthPercent = 46;
+        }
+        e.style
+          ..minWidth = 150
+          ..flexGrow = expand ? 0 : 1;
+      }),
+      ?before,
+      if (expand) control.onMount(_expand) else control,
+      ?after,
+    ],
+  ).onMount((e) => e.style.flexShrink = 1);
+
+  Widget _stackDemo() => _section('square.stack.3d.up', 'Navigation stack', [
+    _caption('NavigationBar', 'NSStackView + NSButton', 'UINavigationBar'),
+    const Container(flex: 1).onMount(_mountStack),
+    _hint('Back restores the previous page.'),
+  ], gap: 16);
+
+  void _mountStack(NativeElement host) {
+    final depth = model.depth;
+    var restoring = true;
+    _stack = ui.NavigationStack(
+      host,
+      onChanged: (title, level) {
+        if (restoring) return;
+        model.depth = level;
+        _show('Page $level  ·  $title');
+      },
     );
-    final image = _row(panel, 'SymbolImage', 'NSImageView', 'UIImageView');
-    _styled(image.label('From picker', fontSize: 12), .secondary);
-    _symbol = _add(image, SymbolImage(samples.symbols.values.first));
-    _add(
-      _row(panel, 'ColorWell', 'NSColorWell', 'UIColorWell'),
-      ColorWell(
-        value: 0x7464ed,
-        onChanged: (rgb) =>
-            _show('Color  ·  #${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}'),
-      ),
-    );
-    _add(
-      _row(panel, 'DatePicker', 'NSDatePicker', 'UIDatePicker'),
-      DatePicker(value: samples.date, onChanged: (d) => _show('Date  ·  ${_date(d)}')),
-    );
-    _add(
-      _row(panel, 'TimePicker', 'NSDatePicker', 'UIDatePicker'),
-      TimePicker(value: samples.date, onChanged: (d) => _show('Time  ·  ${_time(d)}')),
-    );
+    void push(
+      String name,
+      String icon,
+      String title,
+      int level,
+      String action,
+      void Function() next,
+    ) {
+      _stack.push(name, (body) {
+        _destination(icon, title, 'Page $level of 3', Button(action, onPressed: next)).mount(body);
+      });
+    }
+
+    void note() =>
+        push('Field notes', 'doc.text.fill', 'Field notes', 3, 'Back to library', _stack.popToRoot);
+    void folder() => push('Research', 'folder.fill', 'Research', 2, 'Open field notes', note);
+    push('Library', 'books.vertical.fill', 'Project library', 1, 'Open research folder', folder);
+    if (depth >= 2) folder();
+    if (depth >= 3) note();
+    restoring = false;
   }
+
+  Widget _destination(String icon, String title, String detail, Widget action) => Column(
+    flex: 1,
+    gap: 12,
+    crossAxisAlignment: .center,
+    mainAxisAlignment: .center,
+    children: [
+      _symbol(icon, 56),
+      _styled(Text(title, fontSize: 20), .heading),
+      _hint(detail, 13),
+      action,
+    ],
+  );
+
+  Widget _tabDemo() => _section('rectangle.3.group', 'Tabs', [
+    _caption('TabBar', 'NSSegmentedControl', 'UITabBar'),
+    _bind(
+      model.tab,
+      (v, change) => TabBar(
+        [for (final item in samples.destinations) item.name],
+        selection: v,
+        onChanged: change,
+        restorationId: 'TabBar',
+      ),
+      (i) => 'Selected tab  ·  ${samples.destinations[i].name}',
+    ),
+    for (final (i, item) in samples.destinations.indexed)
+      _destination(
+        item.icon,
+        item.name,
+        item.detail,
+        _bind(
+          model.field('note.${item.name}'),
+          (v, change) => TextField(
+            value: v,
+            restorationId: 'note.${item.name}',
+            placeholder: 'Note for ${item.name}',
+            onChanged: change,
+          ),
+          (s) => '${item.name}  ·  ${s.runes.length} characters',
+        ).onMount((e) => e.style.width = 230),
+      ).onMount((e) {
+        e.onDispose(
+          effect(() {
+            e.style.display = model.tab.value == i ? .flex : .none;
+            untracked(e.relayout);
+          }),
+        );
+      }),
+    _hint('Each tab keeps its own note.'),
+  ], gap: 16);
+
+  Widget _selection() => _rows('checklist', 'Selection', [
+    _row(
+      'SegmentedControl',
+      'NSSegmentedControl',
+      'UISegmentedControl',
+      _bind(
+        model.period,
+        (v, change) => SegmentedControl(
+          samples.periods,
+          selection: v,
+          onChanged: change,
+          restorationId: 'SegmentedControl',
+        ),
+        (i) => 'Period  ·  ${samples.periods[i]}',
+      ),
+      expand: true,
+    ),
+    _row(
+      'PageControl',
+      'NSSegmentedControl',
+      'UIPageControl',
+      _bind(
+        model.dots,
+        (v, change) => NativeControl<int>(
+          (emit) => ui.PageControl(pages: 5, selection: v, onChanged: emit),
+          onChanged: change,
+          restorationId: 'PageControl',
+        ),
+        (i) => 'Page ${i + 1} of 5',
+      ),
+      expand: true,
+    ),
+    _row(
+      'Picker',
+      'NSPopUpButton',
+      'UIButton + UIMenu',
+      _bind(
+        model.symbol,
+        (v, change) => Picker(
+          samples.symbols.keys.toList(),
+          selection: v,
+          onChanged: change,
+          restorationId: 'Picker',
+        ),
+        (i) => 'Symbol  ·  ${samples.symbols.keys.elementAt(i)}',
+      ),
+      expand: true,
+    ),
+    _row(
+      'SymbolImage',
+      'NSImageView',
+      'UIImageView',
+      Watch((_) => _symbol(samples.symbols.values.elementAt(model.symbol.value))),
+      before: _hint('From picker'),
+    ),
+    _row(
+      'ColorWell',
+      'NSColorWell',
+      'UIColorWell',
+      _bind(
+        model.color,
+        (v, change) => ColorWell(value: v, onChanged: change, restorationId: 'ColorWell'),
+        (rgb) => 'Color  ·  #${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}',
+      ),
+    ),
+    _row(
+      'DatePicker',
+      'NSDatePicker',
+      'UIDatePicker',
+      _dateInput('DatePicker', model.date, ui.DatePicker.new, (d) => 'Date  ·  ${_date(d)}'),
+    ),
+    _row(
+      'TimePicker',
+      'NSDatePicker',
+      'UIDatePicker',
+      _dateInput('TimePicker', model.time, ui.TimePicker.new, (d) => 'Time  ·  ${_time(d)}'),
+    ),
+  ]);
 
   String _date(DateTime d) => d.toIso8601String().substring(0, 10);
   String _time(DateTime d) => d.toIso8601String().substring(11, 16);
 
-  void _feedback(NativeElement panel) {
-    final toggle = _row(panel, 'Toggle', 'NSSwitch', 'UISwitch');
-    _styled(toggle.label('Run spinner', fontSize: 12), .secondary);
-    _add(
-      toggle,
-      Toggle(
-        value: true,
-        onChanged: (on) {
-          _spinner.value = on;
-          _show(on ? 'Activity started' : 'Activity stopped');
-        },
+  Widget _dateInput(
+    String id,
+    Signal<DateTime> state,
+    ui.TemporalControl Function({
+      required DateTime value,
+      required ValueChanged<DateTime> onChanged,
+    })
+    make,
+    String Function(DateTime) describe,
+  ) => _bind(
+    state,
+    (v, change) => NativeControl<DateTime>(
+      (emit) => make(value: v, onChanged: emit),
+      onChanged: change,
+      restorationId: id,
+    ),
+    describe,
+  );
+
+  Widget _feedback() => _rows('slider.horizontal.3', 'Values and feedback', [
+    _row(
+      'Toggle',
+      'NSSwitch',
+      'UISwitch',
+      _bind(
+        model.running,
+        (v, change) => Toggle(value: v, onChanged: change, restorationId: 'Toggle'),
+        (on) => on ? 'Activity started' : 'Activity stopped',
       ),
-    );
-    _spinner = _add(
-      _row(panel, 'ActivityIndicator', 'NSProgressIndicator', 'UIActivityIndicatorView'),
-      const ActivityIndicator(),
-    );
-    final check = _row(panel, 'Checkbox', 'NSButton', 'UIButton');
-    final status = _readout(check, 'Unchecked');
-    final checkbox = _add(
-      check,
-      Checkbox(
-        onChanged: (checked) {
-          status.text = checked ? 'Checked' : 'Unchecked';
-          _show(checked ? 'Checkbox selected' : 'Checkbox cleared');
-        },
+      before: _hint('Run spinner'),
+    ),
+    _row(
+      'ActivityIndicator',
+      'NSProgressIndicator',
+      'UIActivityIndicatorView',
+      Watch((_) => ActivityIndicator(running: model.running.value)),
+    ),
+    _row(
+      'Checkbox',
+      'NSButton',
+      'UIButton',
+      _bind(
+        model.checked,
+        (v, change) => Checkbox(value: v, onChanged: change, restorationId: 'Checkbox'),
+        (on) => on ? 'Checkbox selected' : 'Checkbox cleared',
       ),
-    );
-    if (checkbox.value) status.text = 'Checked';
-    final step = _row(panel, 'Stepper', 'NSStepper', 'UIStepper');
-    final count = _readout(step, '3');
-    final stepper = _add(
-      step,
-      Stepper(
-        value: 3,
-        max: 20,
-        onChanged: (n) {
-          count.text = n.toInt().toString();
-          _show('Stepper  ·  ${n.toInt()} of 20');
-        },
+      before: _readout(() => model.checked.value ? 'Checked' : 'Unchecked'),
+    ),
+    _row(
+      'Stepper',
+      'NSStepper',
+      'UIStepper',
+      _bind(
+        model.count,
+        (v, change) => Stepper(value: v, max: 20, onChanged: change, restorationId: 'Stepper'),
+        (n) => 'Stepper  ·  ${n.toInt()} of 20',
       ),
-    );
-    count.text = stepper.value.toInt().toString();
-    _add(
-      _row(panel, 'Rating', 'NSLevelIndicator', 'UISegmentedControl'),
-      Rating(value: 4, onChanged: (n) => _show('Rating  ·  $n of 5')),
-    );
-    final slider = _row(panel, 'Slider', 'NSSlider', 'UISlider');
-    late NativeElement percent;
-    final position = _add(
-      slider,
-      Slider(
-        value: 0.65,
-        onChanged: (v) {
-          _progress.value = v;
-          final value = '${(100 * v).round()}%';
-          percent.text = value;
-          _show('Progress  ·  $value');
-        },
+      before: _readout(() => model.count.value.toInt().toString()),
+    ),
+    _row(
+      'Rating',
+      'NSLevelIndicator',
+      'UISegmentedControl',
+      _bind(
+        model.rating,
+        (v, change) => Rating(value: v, onChanged: change, restorationId: 'Rating'),
+        (n) => 'Rating  ·  $n of 5',
+      ),
+    ),
+    _row(
+      'Slider',
+      'NSSlider',
+      'UISlider',
+      _bind(
+        model.progress,
+        (v, change) => Slider(value: v, onChanged: change, restorationId: 'Slider'),
+        (v) => 'Progress  ·  ${(100 * v).round()}%',
       ),
       expand: true,
-    );
-    percent = _readout(slider, '65%')..style.width = 42;
-    percent.text = '${(100 * position.value).round()}%';
-    _progress = _add(
-      _row(panel, 'ProgressBar', 'NSProgressIndicator', 'UIProgressView'),
-      ProgressBar(value: 0.65),
+      after: _readout(() => '${(100 * model.progress.value).round()}%')
+          .onMount((e) => e.style.width = 42),
+    ),
+    _row(
+      'ProgressBar',
+      'NSProgressIndicator',
+      'UIProgressView',
+      SignalProgressBar(model.progress),
+      expand: true,
+    ),
+  ]);
+
+  Widget _field(
+    String name,
+    String placeholder,
+    ui.Field Function({
+      required String value,
+      required String placeholder,
+      required ValueChanged<String> onChanged,
+    })
+    make,
+    String label, {
+    bool count = false,
+    String? id,
+  }) {
+    final key = id ?? name;
+    return _row(
+      name,
+      name == 'SecureField' ? 'NSSecureTextField' : 'NSTextField',
+      'UITextField',
+      _bind(
+        model.field(key),
+        (v, change) => NativeControl<String>(
+          (emit) => make(value: v, placeholder: placeholder, onChanged: emit),
+          restorationId: key,
+          onChanged: change,
+        ),
+        (s) => count ? '$label  ·  ${s.runes.length} characters' : '$label  ·  $s',
+      ),
       expand: true,
     );
   }
 
-  void _identity(NativeElement panel) {
-    void field(String name, Field spec) {
-      _add(
-        _row(panel, name, spec is SecureField ? 'NSSecureTextField' : 'NSTextField', 'UITextField'),
-        spec,
-        expand: true,
-      );
-    }
-
-    field('TextField', TextField(placeholder: 'Full name', onChanged: (s) => _show('Name  ·  $s')));
-    field(
-      'UsernameField',
-      UsernameField(placeholder: 'Username', onChanged: (s) => _show('Username  ·  $s')),
-    );
-    field(
-      'EmailField',
-      EmailField(placeholder: 'you@example.com', onChanged: (s) => _show('Email  ·  $s')),
-    );
-    field(
-      'PhoneField',
-      PhoneField(placeholder: '+1 555 0100', onChanged: (s) => _show('Phone  ·  $s')),
-    );
-    field(
-      'UrlField',
-      UrlField(placeholder: 'https://example.com', onChanged: (s) => _show('URL  ·  $s')),
-    );
-    field(
-      'SecureField',
-      SecureField(
-        placeholder: 'Password',
-        onChanged: (s) => _show('Password  ·  ${s.runes.length} characters'),
-      ),
-    );
-    field(
+  Widget _identity() => _rows('person.crop.circle', 'Contact and account', [
+    _field('TextField', 'Full name', ui.TextField.new, 'Name'),
+    _field('UsernameField', 'Username', ui.UsernameField.new, 'Username'),
+    _field('EmailField', 'you@example.com', ui.EmailField.new, 'Email'),
+    _field('PhoneField', '+1 555 0100', ui.PhoneField.new, 'Phone'),
+    _field('UrlField', 'https://example.com', ui.UrlField.new, 'URL'),
+    _field('SecureField', 'Password', ui.SecureField.new, 'Password', count: true),
+    _field(
       'OneTimeCodeField',
-      OneTimeCodeField(
-        placeholder: 'Verification code',
-        onChanged: (s) => _show('Verification code  ·  ${s.runes.length} characters'),
-      ),
-    );
-  }
+      'Verification code',
+      ui.OneTimeCodeField.new,
+      'Verification code',
+      count: true,
+    ),
+  ]);
 
-  void _formats(NativeElement panel) {
-    _add(
-      _row(panel, 'SearchField', 'NSSearchField', 'UISearchBar'),
-      SearchField(
-        placeholder: 'Find a symbol',
-        onChanged: (text) {
+  Widget _formats() => _rows('text.cursor', 'Formats and notes', [
+    _row(
+      'SearchField',
+      'NSSearchField',
+      'UISearchBar',
+      _bind(
+        model.field('SearchField'),
+        (v, change) => SearchField(
+          value: v,
+          placeholder: 'Find a symbol',
+          restorationId: 'SearchField',
+          onChanged: change,
+        ),
+        (text) {
+          if (text.isEmpty) return 'Search cleared';
           final hits = samples.symbols.keys.where(
             (s) => s.toLowerCase().contains(text.toLowerCase()),
           );
-          _show(
-            text.isEmpty
-                ? 'Search cleared'
-                : hits.isEmpty
-                ? 'No matching symbols'
-                : hits.join('  ·  '),
-          );
+          return hits.isEmpty ? 'No matching symbols' : hits.join('  ·  ');
         },
       ),
       expand: true,
-    );
-    _add(
-      _row(panel, 'PostalCodeField', 'NSTextField', 'UITextField'),
-      PostalCodeField(placeholder: 'Postal code', onChanged: (s) => _show('Postal code  ·  $s')),
-      expand: true,
-    );
-    _add(
-      _row(panel, 'IntegerField', 'NSTextField', 'UITextField'),
-      IntegerField(placeholder: 'Whole number', onChanged: (s) => _show('Integer  ·  $s')),
-      expand: true,
-    );
-    _add(
-      _row(panel, 'DecimalField', 'NSTextField', 'UITextField'),
-      DecimalField(placeholder: '0.00', onChanged: (s) => _show('Decimal  ·  $s')),
-      expand: true,
-    );
-    _add(
-      _row(panel, 'DateTimePicker', 'NSDatePicker', 'UIDatePicker'),
-      DateTimePicker(
-        value: samples.date,
-        onChanged: (d) => _show('Date and time  ·  ${_date(d)}   ${_time(d)}'),
+    ),
+    _field('PostalCodeField', 'Postal code', ui.PostalCodeField.new, 'Postal code'),
+    _field('IntegerField', 'Whole number', ui.IntegerField.new, 'Integer'),
+    _field('DecimalField', '0.00', ui.DecimalField.new, 'Decimal'),
+    _row(
+      'DateTimePicker',
+      'NSDatePicker',
+      'UIDatePicker',
+      _dateInput(
+        'DateTimePicker',
+        model.appointment,
+        ui.DateTimePicker.new,
+        (d) => 'Date and time  ·  ${_date(d)}   ${_time(d)}',
+      ).onMount((e) {
+        if (_web || e.platform is GalleryStyling) e.style.flexShrink = 1;
+      }),
+    ),
+    _row(
+      'TextArea',
+      'NSTextView',
+      'UITextView',
+      _bind(
+        model.notes,
+        (v, change) => TextArea(value: v, onChanged: change, restorationId: 'TextArea'),
+        (s) => 'Notes  ·  ${s.runes.length} characters',
       ),
-    );
-    final notes = _row(panel, 'TextArea', 'NSTextView', 'UITextView');
-    notes.style.flexGrow = 2;
-    _add(
-      notes,
-      TextArea(
-        value: samples.notes,
-        onChanged: (s) => _show('Notes  ·  ${s.runes.length} characters'),
-      ),
+      flex: 2,
       expand: true,
-    );
-  }
+    ),
+  ]);
+}
 
-  ControlElement<T> _add<T>(
-    NativeElement row,
-    Control<T> spec, {
-    bool expand = false,
-    String? key,
-  }) {
-    final element = row.control(spec, key: key ?? spec.runtimeType.toString());
-    if (expand) {
-      row.children.first.style.flexGrow = 0;
-      if (_web || row.platform is GalleryStyling) row.children.first.style.maxWidthPercent = 46;
-      element.expand();
-    }
-    if ((_web || row.platform is GalleryStyling) && spec is DateTimePicker) {
-      element.style.flexShrink = 1;
-    }
-    _resetters.add(() => element.value = spec.initial);
-    return element;
-  }
+class _Section extends Component {
+  const _Section({required this.icon, required this.title, required this.panel});
+  final String icon;
+  final Widget title, panel;
 
-  NativeElement _readout(NativeElement row, String initial) {
-    final element = _styled(row.label(initial), .number);
-    _resetters.add(() => element.text = initial);
-    return element;
-  }
-
-  NativeElement _page(NativeElement root) {
-    final page = root.row(gap: 20)..expand();
-    if (_pages.isNotEmpty) page.style.display = .none;
-    _pages.add(page);
-    page.style.alignItems = .stretch;
-    return page;
-  }
-
-  NativeElement _section(NativeElement page, String icon, String name) {
-    final column = page.container()..expand();
-    column.style.gap = 10;
-    final heading = column.row(gap: 7);
-    heading.control(SymbolImage(icon)).style
-      ..width = 18
-      ..height = 18;
-    _styled(heading.label(name, fontSize: 15), .heading);
-    final panel = _styled(column.container(), .panel);
-    panel.style
-      ..flexGrow = 1
-      ..setPadding(.horizontal, _web ? 18 : 16)
-      ..setPadding(.vertical, 4);
-    return panel;
-  }
-
-  NativeElement _row(NativeElement panel, String name, String mac, String ios) {
-    if (panel.children.isNotEmpty) {
-      final line = _styled(panel.container(), .separator);
-      line.style.height = 1;
-    }
-    final row = panel.row(gap: 8)..expand();
-    row.style.justifyContent = .flexEnd;
-    final label = row.label(name, fontSize: 13);
-    _names[label] = [name, mac, ios];
-    _rowLabels.add(label);
-    if (_web || row.platform is GalleryStyling) label.style.flexShrink = 1;
-    label.style
-      ..minWidth = 150
-      ..flexGrow = 1;
-    return row;
-  }
+  @override
+  Widget build(BuildContext context) => Column(
+    flex: 1,
+    gap: 10,
+    children: [
+      Row(gap: 7, children: [_symbol(icon, 18), title]),
+      panel,
+    ],
+  ).onMount((e) => e.style.flexShrink = 1);
 }

@@ -104,3 +104,11 @@ NativeControl<int>(
 
 For a reusable typed adapter, extend `ControlWidget<T>` and implement
 `describe`. See [the control widgets](lib/src/controls.dart).
+
+## Native view configuration
+
+Use `widget.onMount((element) => element.style.height = 32)` to configure
+a host view without inserting a container. The callback runs once per
+native output, including replacements when construction options change.
+An ordinary value update keeps the existing view. Register any cleanup
+with `element.onDispose`. Use widget properties for changing styles.

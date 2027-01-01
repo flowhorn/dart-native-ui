@@ -110,7 +110,8 @@ dart run packages/native_ui_zero/example/showcase.dart --debug
 ```
 
 The [gallery](packages/native_ui_gallery/lib/src/gallery.dart) demonstrates 43 shared
-controls and field variants. Try **Actions** for button styles and capacity,
+controls and field variants. All seven pages share a component tree API
+and use signals for live updates. Try **Actions** for button styles and capacity,
 **Lists & dates** for the calendar, or **AutoFill** for 18 contact and address
 hints. **Navigation** keeps per-tab notes and a page stack. **Names** compares
 Dart, AppKit and UIKit spellings. The Mac always renders AppKit controls.
@@ -465,7 +466,9 @@ versions of a label column and a responsive controls page. On macOS, use
 `tool/eval.sh all --release` for both release runners. The
 [evaluation package](packages/native_ui_eval) records raw samples, medians and
 p95 for mounting, resizing, stacking panels and updating controls and text.
-Compare each host with its own baseline.
+For gallery workloads, `components_to_native_ui` compares the component
+tree and signals with the same page built using the retained API. Compare
+each host with its own baseline.
 
 ## Verify
 

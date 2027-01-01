@@ -173,6 +173,22 @@ void main() {
     expect(next.keyedControls['input']!.value, 'Edited');
   });
 
+  test('onMount follows replacements through transparent components only once', () {
+    final mounted = <NativeElement>[];
+    late _PanelState state;
+    _Panel((s) {
+      state = s;
+      return Picker(['A', if (s.count == 2) 'B']);
+    }, key: 'choice').onMount(mounted.add).mount(root);
+    final first = root.children.single;
+    expect(mounted, [first]);
+    state.increment();
+    expect(mounted, [first]);
+    state.increment();
+    expect(first.isDisposed, isTrue);
+    expect(mounted, [first, root.children.single]);
+  });
+
   test('LayoutBuilder retains a field across local breakpoints', () {
     LayoutBuilder(
       height: 110,

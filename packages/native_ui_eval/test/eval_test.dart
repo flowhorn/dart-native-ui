@@ -26,12 +26,15 @@ void main() {
         },
       ),
       nativeUi: Benchmark(sample: (i) async => i * 2.0),
+      components: Benchmark(sample: (i) => i * 3.0),
     );
     final result = jsonDecode(jsonEncode(suite))['results'].single;
     expect(checks, 4);
     expect(result['baseline']['samples'], [1, 2, 3]);
     expect(result['native_ui']['median'], 4);
     expect(result['median_ratio'], 2);
+    expect(result['components']['samples'], [3, 6, 9]);
+    expect(result['components_to_native_ui'], 1.5);
   });
 
   test('standalone diagnostics exclude warmups and keep paired results separate', () async {

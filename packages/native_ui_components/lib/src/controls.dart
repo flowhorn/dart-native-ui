@@ -36,6 +36,7 @@ abstract base class ControlWidget<T> extends _NativeWidget {
         !_sameOptions(control.spec.options, spec.options)) {
       control.dispose();
       element.native = element.container.control(spec, key: restorationId);
+      element.configureOutput();
       element.tree._dirty = true;
     } else if (element.lastInput != spec.initial && control.value != spec.initial) {
       // Preserve the caret on user edits echoed back by a state change.

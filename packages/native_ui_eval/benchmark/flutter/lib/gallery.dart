@@ -129,17 +129,18 @@ class _DirectPage {
 }
 
 class _Scene {
-  _Scene(this.retained, this.responsive);
+  _Scene(this.retained, this.responsive, this.components);
+  final bool components;
   final bool responsive;
   final bool retained;
   final key = GlobalKey();
   final width = ValueNotifier(ControlsPage.initial);
   final visible = ValueNotifier(false);
   final direct = _DirectPage();
-  late RetainedPage page;
+  late GalleryPage page;
 
   Widget mount() {
-    if (retained) page = RetainedPage();
+    if (retained) page = components ? ComponentPage() : RetainedPage();
     return ValueListenableBuilder<double>(
       valueListenable: width,
       builder: (_, w, child) => SizedBox(
@@ -292,8 +293,13 @@ class _Scene {
 typedef Pump = FutureOr<void> Function(Widget? root);
 
 Future<void> runGallery(EvalSuite suite, Pump pump) async {
-  Benchmark fixture(GalleryOp op, bool retained, {bool responsive = true}) {
-    final scene = _Scene(retained, responsive);
+  Benchmark fixture(
+    GalleryOp op,
+    bool retained, {
+    bool responsive = true,
+    bool components = false,
+  }) {
+    final scene = _Scene(retained, responsive, components);
     return Benchmark(
       prepare: () async {
         scene.visible.value = op != GalleryOp.mount;
@@ -325,6 +331,7 @@ Future<void> runGallery(EvalSuite suite, Pump pump) async {
     suite,
     baseline: (op) => fixture(op, false),
     nativeUi: (op) => fixture(op, true),
+    components: (op) => fixture(op, true, components: true),
   );
   // Both widths stay on the same side of the breakpoint. Keep all percentage
   // calculations and controls, but let Flutter resize the existing widgets.

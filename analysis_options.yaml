@@ -5,4 +5,6 @@ formatter:
 
 analyzer:
   exclude:
+    # The release benchmark generates a standalone Flutter project here.
+    - build/eval/**
     - packages/*_sdk/lib/sdk.g.dart

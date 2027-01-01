@@ -1,8 +1,9 @@
 # native_ui_eval
 
 Compare a Native UI implementation with a direct implementation on the same host.
-The library depends only on the shared tree. The Flutter benchmark resolves its
-own dependencies. Both Flutter modes are independent of Yoga.
+The gallery workloads also compare the retained tree with widgets and signals.
+The Flutter benchmark resolves its own dependencies. Both Flutter modes are
+independent of Yoga.
 
 ## Run
 
@@ -33,18 +34,27 @@ implementation. A zero baseline yields a null ratio. p95 uses nearest rank.
 
 ## What the results mean
 
-Each pair runs the direct version first, then Native UI, with independent
-warmups. The runners measure CPU work through layout. Window creation,
+Each workload runs the direct version first, then retained Native UI and,
+when available, the component tree. Each version has independent warmups.
+The runners measure CPU work through layout. Window creation,
 startup, painting, GPU work and OS input delivery are outside these tests.
 
 ### Responsive controls page
+
+The JSON includes an extra `components` measurement for each gallery workload.
+Divide its median by the `native_ui` median to get `components_to_native_ui`.
+For example, 1.05 means the component version took 5% longer. Check the
+absolute difference too, especially for sub-microsecond operations.
 
 The [shared page](lib/gallery.dart) models the gallery’s Controls screen.
 It has a heading, two panels, 12 nested rows and an intrinsically sized
 status label. Each row reserves 25% of its inner width for the caption.
 The two panels share space equally and stack below 840 points. Together
 they contain two switches, two checkboxes, four sliders and four progress
-bars. This fixture excludes navigation, hidden pages and gallery decoration.
+bars. The component version builds the same views using rows and columns.
+The last slider and meter share a signal, and the footer reads a separate
+signal so that the controls-only workload leaves text alone. The fixture
+excludes navigation, hidden pages and gallery decoration.
 `EVAL_ROWS` only changes the separate label column.
 
 | Workload | Timed work |
@@ -57,7 +67,7 @@ bars. This fixture excludes navigation, hidden pages and gallery decoration.
 | `gallery/feedback` (AppKit) | Dispatch a slider action, read its value and write it to a progress bar |
 
 - [Direct AppKit](benchmark/appkit/gallery.m) uses Objective-C frame arithmetic
-  and native controls. The retained version uses Yoga. Both versions verify
+  and native controls. Both Native UI variants use Yoga. All three verify
   the nested native frames, control states and status after every sample.
 - AppKit records `gallery/update/full-layout` under `diagnostics`. It exposes
   the raw Yoga node before sampling to disable local text layout. Compare it
@@ -67,11 +77,13 @@ bars. This fixture excludes navigation, hidden pages and gallery decoration.
   It sets the slider before timing `sendAction:to:` and checks the meter
   immediately on return. Direct AppKit uses an Objective-C target. Native UI
   uses a normal Dart `onChanged` callback and verifies it ran exactly once.
-  This measures synchronous dispatch and value transfer, excluding drawing.
+  The component variant writes a signal in that callback, which synchronously
+  updates a `SignalProgressBar`. This measures dispatch and value transfer,
+  excluding drawing.
 - [Direct Flutter](benchmark/flutter/lib/gallery.dart) uses Material widgets,
   `Flex`, `Expanded`, `LayoutBuilder` and value listeners. The retained page
   uses the gallery’s `MaterialRenderer` and shared `root.layoutBuilder` API.
-  Both versions check the rendered bounds and values of all controls, the
+  All three check the rendered bounds and values of all controls, the
   label count, and the status text and position. The Material environment
   stays mounted outside the timer.
 - Flutter also records `gallery/resize/without-callback` under `diagnostics`.

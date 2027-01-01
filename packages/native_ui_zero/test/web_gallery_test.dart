@@ -35,6 +35,12 @@ void main() {
     search.value = 'NSButton';
     search.dispatchEvent(dom.Event('input'));
     expect(mount.textContent, contains('1 of 55 AppKit views'));
+    search.value = 'noSuchView';
+    search.dispatchEvent(dom.Event('input'));
+    expect(mount.textContent, contains('No matching views'));
+    search.value = 'NSButton';
+    search.dispatchEvent(dom.Event('input'));
+    expect(mount.textContent, contains('1 of 55 AppKit views'));
     select(0);
     reset.click();
     expect(search.value, isEmpty);
@@ -104,5 +110,18 @@ void main() {
     expect(mount.querySelector('progress.nui-progress')!.getAttribute('value'), '0.42');
     expect(mount.querySelectorAll('input[list]').length, 1);
     expect(mount.textContent, contains('42%'));
+
+    final restored = input('.nui-slider');
+    final meter = mount.querySelector('progress.nui-progress')!;
+    restored.value = '0.73';
+    restored.dispatchEvent(dom.Event('input'));
+    expect(meter.getAttribute('value'), '0.73');
+    expect(mount.textContent, contains('Progress  ·  73%'));
+    click('Reset all');
+    expect(input('.nui-slider'), same(restored));
+    expect(restored.value, '0.65');
+    expect(meter.getAttribute('value'), '0.65');
+    expect(input(selector).value, isEmpty);
+    expect(mount.textContent, contains('All controls and fields reset'));
   });
 }

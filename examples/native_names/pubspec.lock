@@ -118,10 +118,31 @@ packages:
       relative: true
     source: path
     version: "0.1.0-dev.1"
+  native_ui_components:
+    dependency: transitive
+    description:
+      path: "../../packages/native_ui_components"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
   native_ui_core:
     dependency: transitive
     description:
       path: "../../packages/native_ui_core"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
+  native_ui_gallery:
+    dependency: transitive
+    description:
+      path: "../../packages/native_ui_gallery"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
+  native_ui_signals:
+    dependency: transitive
+    description:
+      path: "../../packages/native_ui_signals"
       relative: true
     source: path
     version: "0.1.0-dev.1"
@@ -136,6 +157,20 @@ packages:
     dependency: "direct main"
     description:
       path: "../../packages/native_ui_uikit_sdk"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
+  native_ui_web:
+    dependency: transitive
+    description:
+      path: "../../packages/native_ui_web"
+      relative: true
+    source: path
+    version: "0.1.0-dev.1"
+  native_ui_yoga:
+    dependency: transitive
+    description:
+      path: "../../packages/native_ui_yoga"
       relative: true
     source: path
     version: "0.1.0-dev.1"
@@ -170,6 +205,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.2.0"
+  preact_signals:
+    dependency: transitive
+    description:
+      name: preact_signals
+      sha256: "18f45e7f91a4dfad8bd0138efa6b85770bb25e13278b863fdaafd28a56579b16"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.0.0"
   process:
     dependency: transitive
     description:
@@ -194,6 +237,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.1"
+  signals_core:
+    dependency: transitive
+    description:
+      name: signals_core
+      sha256: "04d7ccb0265264191a4e2666050031129f47c2bbf4ac3f31f6586889a9903b62"
+      url: "https://pub.dev"
+    source: hosted
+    version: "7.0.0"
   source_span:
     dependency: transitive
     description:
@@ -218,6 +269,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.2.2"
+  web:
+    dependency: transitive
+    description:
+      name: web
+      sha256: e119e82ac4795c7925103b7cf3768191f33941b99e7ccffbd6c645201d9f606b
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.1.2"
   yaml:
     dependency: transitive
     description:

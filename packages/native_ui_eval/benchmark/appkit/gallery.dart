@@ -17,9 +17,14 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
       >('verifyPage');
   final clear = library.lookupFunction<Void Function(), void Function()>('clearPage');
 
-  Benchmark fixture(GalleryOp op, {required bool retained, bool fullLayout = false}) {
+  Benchmark fixture(
+    GalleryOp op, {
+    required bool retained,
+    bool fullLayout = false,
+    bool components = false,
+  }) {
     NativeElement? tree;
-    late RetainedPage page;
+    late GalleryPage page;
 
     void dispose() {
       if (retained) {
@@ -37,7 +42,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
       return timeSync(() {
         if (action == GalleryOp.mount) {
           tree = NativeElement.root();
-          page = RetainedPage()..build(tree!);
+          page = (components ? ComponentPage() : RetainedPage())..build(tree!);
         }
         switch (action) {
           case GalleryOp.mount || GalleryOp.resize || GalleryOp.stack:
@@ -78,6 +83,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
     suite,
     baseline: (op) => fixture(op, retained: false),
     nativeUi: (op) => fixture(op, retained: true),
+    components: (op) => fixture(op, retained: true, components: true),
   );
 
   await suite.measure(
@@ -95,7 +101,7 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
         double Function(Pointer<Void>, Pointer<Void>, double)
       >('measureFeedback');
 
-  Benchmark feedback({required bool retained}) {
+  Benchmark feedback({required bool retained, bool components = false}) {
     NativeElement? tree;
     Pointer<Void> slider = nullptr, progress = nullptr;
     var callbacks = 0;
@@ -103,18 +109,22 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
       prepare: () {
         if (!retained) return prepareFeedback();
         final root = tree = NativeElement.root();
-        final meter = root.control(ProgressBar(value: 0.25));
-        final source = root.control(
-          Slider(
-            value: 0.25,
-            onChanged: (value) {
-              callbacks++;
-              meter.value = value;
-            },
-          ),
-        );
-        slider = (source.view as AppleView).handle;
-        progress = (meter.view as AppleView).handle;
+        if (components) {
+          buildComponentFeedback(root, () => callbacks++);
+        } else {
+          final meter = root.control(ProgressBar(value: 0.25));
+          root.control(
+            Slider(
+              value: 0.25,
+              onChanged: (value) {
+                callbacks++;
+                meter.value = value;
+              },
+            ),
+          );
+        }
+        slider = (root.children.last.view as AppleView).handle;
+        progress = (root.children.first.view as AppleView).handle;
       },
       sample: (i) {
         final us = measureFeedback(slider, progress, i.isEven ? 0.75 : 0.25);
@@ -137,5 +147,6 @@ Future<void> runGallery(EvalSuite suite, DynamicLibrary library) async {
     'gallery/feedback',
     baseline: feedback(retained: false),
     nativeUi: feedback(retained: true),
+    components: feedback(retained: true, components: true),
   );
 }

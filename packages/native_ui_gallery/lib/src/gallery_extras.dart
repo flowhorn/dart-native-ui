@@ -1,258 +1,315 @@
 part of 'gallery.dart';
 
 extension _MoreControls on _Body {
-  void _actions(NativeElement page) {
-    final buttons = _section(page, 'hand.tap', 'Button styles');
-    for (final (style, title, symbol) in [
-      (ButtonStyle.plain, 'Learn more', 'arrow.up.right'),
-      (ButtonStyle.bordered, 'Duplicate', 'doc.on.doc'),
-      (ButtonStyle.filled, 'Continue', 'arrow.right'),
-      (ButtonStyle.glass, 'Favorite', 'heart'),
-    ]) {
-      _add(
+  List<Widget> _actions() => [
+    _rows('hand.tap', 'Button styles', [
+      for (final (style, title, symbol) in [
+        (ui.ButtonStyle.plain, 'Learn more', 'arrow.up.right'),
+        (ui.ButtonStyle.bordered, 'Duplicate', 'doc.on.doc'),
+        (ui.ButtonStyle.filled, 'Continue', 'arrow.right'),
+        (ui.ButtonStyle.glass, 'Favorite', 'heart'),
+      ])
         _row(
-          buttons,
           'ActionButton · ${style.name}',
           'NSButton · ${style.name}',
           'UIButton · ${style.name}',
+          NativeControl<String>(
+            (_) => ui.ActionButton(
+              title,
+              style: style,
+              symbol: symbol,
+              onPressed: () => _show('Pressed  ·  $title'),
+            ),
+          ),
         ),
-        ActionButton(
-          title,
-          style: style,
-          symbol: symbol,
-          onPressed: () => _show('Pressed  ·  $title'),
+      _row(
+        'IconButton',
+        'NSButton',
+        'UIButton',
+        NativeControl<String>(
+          (_) => ui.IconButton(
+            'paperplane.fill',
+            label: 'Send',
+            onPressed: () => _show('Pressed  ·  Send'),
+          ),
         ),
-        key: 'action.${style.name}',
-      );
-    }
-    _add(
-      _row(buttons, 'IconButton', 'NSButton', 'UIButton'),
-      IconButton('paperplane.fill', label: 'Send', onPressed: () => _show('Pressed  ·  Send')),
-    );
-    _add(
-      _row(buttons, 'ToggleButton', 'NSButton', 'UIButton'),
-      ToggleButton('Pin', onChanged: (v) => _show(v ? 'Pinned' : 'Unpinned')),
-    );
-    _add(
-      _row(buttons, 'MenuButton', 'NSPopUpButton', 'UIButton + UIMenu'),
-      MenuButton(
-        'Share',
-        samples.sharing,
-        onChanged: (i) => _show('Share  ·  ${samples.sharing[i]}'),
       ),
-    );
+      _row(
+        'ToggleButton',
+        'NSButton',
+        'UIButton',
+        _bind(
+          model.pinned,
+          (v, change) => NativeControl<bool>(
+            (emit) => ui.ToggleButton('Pin', value: v, onChanged: emit),
+            restorationId: 'ToggleButton',
+            onChanged: change,
+          ),
+          (v) => v ? 'Pinned' : 'Unpinned',
+        ),
+      ),
+      _row(
+        'MenuButton',
+        'NSPopUpButton',
+        'UIButton + UIMenu',
+        _bind(
+          model.share,
+          (v, change) => NativeControl<int>(
+            (emit) => ui.MenuButton('Share', samples.sharing, selection: v, onChanged: emit),
+            restorationId: 'MenuButton',
+            onChanged: change,
+          ),
+          (i) => 'Share  ·  ${samples.sharing[i]}',
+        ),
+      ),
+    ]),
+    _rows('dial.medium', 'Options and capacity', [
+      _row(
+        'RadioGroup',
+        'NSStackView + NSButton',
+        'UIStackView + UIButton',
+        _bind(
+          model.priority,
+          (v, change) => RadioGroup(
+            samples.priorities,
+            selection: v,
+            onChanged: change,
+            restorationId: 'RadioGroup',
+          ),
+          (i) => 'Priority  ·  ${samples.priorities[i]}',
+        ),
+        flex: 2,
+      ),
+      _row(
+        'DisclosureButton',
+        'NSButton',
+        'UIButton',
+        _bind(
+          model.details,
+          (v, change) => NativeControl<bool>(
+            (emit) => ui.DisclosureButton(expanded: v, onChanged: emit),
+            restorationId: 'DisclosureButton',
+            onChanged: change,
+          ),
+          (show) => show ? 'Use the slider to change the capacity meter.' : 'Collapsed',
+        ),
+        before: _readout(() => model.details.value ? 'Details visible' : 'Details hidden'),
+      ),
+      _row(
+        'DiscreteSlider',
+        'NSSlider',
+        'UISlider',
+        _bind(
+          model.capacity,
+          (v, change) => NativeControl<int>(
+            (emit) => ui.DiscreteSlider(divisions: 10, value: v, onChanged: emit),
+            restorationId: 'DiscreteSlider',
+            onChanged: change,
+          ),
+          (i) => 'Capacity  ·  ${i * 10}%',
+        ),
+        expand: true,
+      ),
+      _row(
+        'LevelIndicator',
+        'NSLevelIndicator',
+        'UIProgressView',
+        Watch((_) {
+          final level = model.capacity.value / 10;
+          return NativeControl<double>((_) => ui.LevelIndicator(value: level));
+        }),
+        expand: true,
+      ),
+      _row('SelectableText', 'NSTextField', 'UITextView', _selectable('Select and copy me')),
+    ]),
+  ];
 
-    final panel = _section(page, 'dial.medium', 'Options and capacity');
-    final radio = _row(panel, 'RadioGroup', 'NSStackView + NSButton', 'UIStackView + UIButton');
-    radio.style.flexGrow = 2;
-    _add(
-      radio,
-      RadioGroup(
-        samples.priorities,
-        selection: 1,
-        onChanged: (i) => _show('Priority  ·  ${samples.priorities[i]}'),
+  List<Widget> _lists() => [
+    _section('list.bullet', 'Projects', [
+      _caption('ListBox', 'NSTableView', 'UITableView'),
+      _bind(
+        model.project,
+        (v, change) =>
+            ListBox(samples.projects, selection: v, onChanged: change, restorationId: 'ListBox'),
+        (i) => 'Project  ·  ${samples.projects[i]}',
+      ).onMount(_expand),
+      _caption('ComboBox', 'NSComboBox', 'UITextField + UIMenu'),
+      _bind(
+        model.field('ComboBox'),
+        (v, change) => NativeControl<String>(
+          (emit) => ui.ComboBox(
+            samples.locations,
+            value: v,
+            placeholder: 'Choose a city or enter a new one',
+            onChanged: emit,
+          ),
+          restorationId: 'ComboBox',
+          onChanged: change,
+        ),
+        (s) => 'Location  ·  $s',
       ),
-    );
-    final disclosure = _row(panel, 'DisclosureButton', 'NSButton', 'UIButton');
-    final status = _readout(disclosure, 'Details hidden');
-    final toggle = _add(
-      disclosure,
-      DisclosureButton(
-        onChanged: (show) {
-          status.text = show ? 'Details visible' : 'Details hidden';
-          _show(show ? 'Use the slider to change the capacity meter.' : 'Collapsed');
-        },
+    ], gap: 14),
+    _section('calendar', 'Schedule', [
+      _caption('Calendar', 'NSDatePicker', 'UIDatePicker'),
+      Column(
+        flex: 1,
+        crossAxisAlignment: .center,
+        mainAxisAlignment: .center,
+        children: [
+          _dateInput(
+            'Calendar',
+            model.meeting,
+            ui.Calendar.new,
+            (d) => 'Meeting date  ·  ${_date(d)}',
+          ),
+          _styled(SignalText(() => _date(model.meeting.value), fontSize: 18), .heading),
+        ],
       ),
-    );
-    if (toggle.value) status.text = 'Details visible';
-    late ControlElement<double> meter;
-    final slider = _add(
-      _row(panel, 'DiscreteSlider', 'NSSlider', 'UISlider'),
-      DiscreteSlider(
-        divisions: 10,
-        value: 6,
-        onChanged: (i) {
-          meter.value = i / 10;
-          _show('Capacity  ·  ${i * 10}%');
-        },
-      ),
-      expand: true,
-    );
-    meter = _add(
-      _row(panel, 'LevelIndicator', 'NSLevelIndicator', 'UIProgressView'),
-      LevelIndicator(value: 0.6),
-      expand: true,
-    );
-    meter.value = slider.value / 10;
-    _add(
-      _row(panel, 'SelectableText', 'NSTextField', 'UITextView'),
-      const SelectableText('Select and copy me'),
-    );
-  }
+      _hint('Select a day to update the meeting date.', 13),
+    ], gap: 14),
+  ];
 
-  void _lists(NativeElement page) {
-    final panel = _section(page, 'list.bullet', 'Projects');
-    panel.style
-      ..gap = 14
-      ..setPadding(.vertical, 16);
-    _caption(panel, 'ListBox', 'NSTableView', 'UITableView');
-    final list = _add(
-      panel,
-      ListBox(
-        samples.projects,
-        selection: 2,
-        onChanged: (i) => _show('Project  ·  ${samples.projects[i]}'),
-      ),
-    );
-    list.expand();
-    _caption(panel, 'ComboBox', 'NSComboBox', 'UITextField + UIMenu');
-    _add(
-      panel,
-      ComboBox(
-        samples.locations,
-        placeholder: 'Choose a city or enter a new one',
-        onChanged: (name) => _show('Location  ·  $name'),
-      ),
-    );
-    final dates = _section(page, 'calendar', 'Schedule');
-    dates.style
-      ..gap = 14
-      ..setPadding(.vertical, 16);
-    _caption(dates, 'Calendar', 'NSDatePicker', 'UIDatePicker');
-    final center = dates.container()..expand();
-    center.style
-      ..alignItems = .center
-      ..justifyContent = .center;
-    late NativeElement selected;
-    final calendar = _add(
-      center,
-      Calendar(
-        value: samples.date,
-        onChanged: (d) {
-          selected.text = _date(d);
-          _show('Meeting date  ·  ${_date(d)}');
-        },
-      ),
-    );
-    selected = _styled(center.label(_date(calendar.value), fontSize: 18), .heading);
-    _resetters.add(() => selected.text = _date(samples.date));
-    _styled(dates.label('Select a day to update the meeting date.', fontSize: 13), .secondary);
-  }
-
-  void _caption(NativeElement panel, String name, String mac, String ios) {
-    final caption = _styled(panel.label(name, fontSize: 12), .secondary);
-    _names[caption] = [name, mac, ios];
-  }
-
-  void _contacts(NativeElement page) {
-    final person = _section(page, 'person.text.rectangle', 'Personal details');
-    final address = _section(page, 'mappin.and.ellipse', 'Location and address');
-    for (final hint in AutofillHint.values) {
+  List<Widget> _contacts() {
+    Widget contact(ui.AutofillHint hint) {
       final name = '${hint.name[0].toUpperCase()}${hint.name.substring(1)}';
       final label = name.replaceAllMapped(RegExp(r'[A-Z]'), (m) => ' ${m[0]}').trim();
-      _add(
-        _row(hint.index < 9 ? person : address, hint.name, 'NSTextField', 'UITextField'),
-        AutofillField(
-          hint,
-          placeholder: label,
-          onChanged: (s) => _show('$label  ·  ${s.runes.length} characters'),
-        ),
-        key: 'contact.${hint.name}',
-        expand: true,
+      return _field(
+        hint.name,
+        label,
+        ({required value, required placeholder, required onChanged}) =>
+            ui.AutofillField(hint, value: value, placeholder: placeholder, onChanged: onChanged),
+        label,
+        count: true,
+        id: 'contact.${hint.name}',
       );
     }
+
+    return [
+      _rows(
+        'person.text.rectangle',
+        'Personal details',
+        ui.AutofillHint.values.take(9).map(contact).toList(),
+      ),
+      _rows(
+        'mappin.and.ellipse',
+        'Location and address',
+        ui.AutofillHint.values.skip(9).map(contact).toList(),
+      ),
+    ];
   }
 
-  void _browser(NativeElement page, _Body? previous) {
-    final panel = _section(page, 'square.stack.3d.up', 'Generated views');
-    panel.style
-      ..gap = 12
-      ..setPadding(.vertical, 16);
-    final detail = _section(page, 'chevron.left.forwardslash.chevron.right', 'Dart binding');
-    detail.style
-      ..gap = 12
-      ..setPadding(.vertical, 20);
-    final heading = _styled(detail.label('', fontSize: 19), .heading);
-    final parents = _styled(detail.label('', fontSize: 13), .secondary);
-    final package = detail.control(const SelectableText(''));
-    final example = detail.container()..expand();
-    example.style
-      ..gap = 8
-      ..justifyContent = .center;
-    final note = _styled(detail.label('', fontSize: 12), .secondary);
-    late ControlElement<int> kit;
-    late ControlElement<String> search;
-    NativeElement? list;
-    void refresh() {
-      list?.dispose();
-      final mac = kit.value == 0;
+  Widget _selectable(String text) => NativeControl<String>((_) => ui.SelectableText(text));
+
+  List<Widget> _browser() {
+    final matches = computed(() {
+      final mac = model.kit.value == 0;
       final views = mac ? appkitViews : uikitViews;
-      final query = search.value.toLowerCase();
+      final query = model.query.value.toLowerCase();
       final items = views.keys.where((v) => v.toLowerCase().contains(query)).toList();
-      final prefix = mac ? 'ns' : 'ui';
-      final backend = mac ? 'AppKit' : 'UIKit';
-      final library = backend.toLowerCase();
-      package.value = 'package:native_ui_${library}_sdk/$library.dart';
-      void display(String name) {
-        _selectedView = name;
-        for (final child in example.children.toList()) {
-          child.dispose();
-        }
-        heading.text = name.isEmpty ? 'No matching views' : name;
-        parents.text = name.isEmpty ? 'Try another search.' : 'Extends ${views[name]}';
-        note.text = '${items.length} of ${views.length} $backend views';
-        if (name.isEmpty) return;
-        _styled(example.label('For a detached $backend view', fontSize: 13), .secondary);
-        for (final line in [
-          'void attach(NativeElement root, $prefix.$name view) {',
-          '  final kit = root.platform as $prefix.$backend;',
-          '  root.mount(kit.view(view));',
-          '}',
-        ]) {
-          example.control(SelectableText(line));
-        }
-        _styled(
-          example.label('Import the SDK as $prefix. Check OS availability.', fontSize: 12),
-          .secondary,
-        );
-        panel.relayout();
-      }
-
-      if (items.isEmpty) {
-        list = panel.label('No results', fontSize: 13);
-        display('');
-      } else {
-        final index = items.contains(_selectedView) ? items.indexOf(_selectedView) : 0;
-        list = panel.control(
-          ListBox(
-            items,
-            selection: index,
-            onChanged: (i) {
-              display(items[i]);
-              _show('$backend  ·  ${items[i]}');
-            },
-          ),
-        )..expand();
-        display(items[index]);
-      }
-      panel.relayout();
-    }
-
-    _selectedView = previous?._selectedView ?? 'NSButton';
-    kit = _add(
-      panel,
-      SegmentedControl(['AppKit', 'UIKit'], onChanged: (_) => refresh()),
-      key: 'browser.kit',
-    );
-    search = _add(
-      panel,
-      SearchField(placeholder: 'Find a native class', onChanged: (_) => refresh()),
-      key: 'browser.query',
-    );
-    _resetters.add(() {
-      _selectedView = 'NSButton';
-      refresh();
+      return (
+        items: items,
+        views: views,
+        backend: mac ? 'AppKit' : 'UIKit',
+        prefix: mac ? 'ns' : 'ui',
+      );
     });
-    refresh();
+    final selected = computed(() {
+      final items = matches.value.items;
+      final name = model.selectedView.value;
+      return items.contains(name) ? name : items.firstOrNull ?? '';
+    });
+    return [
+      _section('square.stack.3d.up', 'Generated views', [
+        _bind(
+          model.kit,
+          (v, change) => SegmentedControl(
+            const ['AppKit', 'UIKit'],
+            selection: v,
+            restorationId: 'browser.kit',
+            onChanged: change,
+          ),
+          (i) => i == 0 ? 'AppKit views' : 'UIKit views',
+        ),
+        _bind(
+          model.query,
+          (v, change) => SearchField(
+            value: v,
+            placeholder: 'Find a native class',
+            restorationId: 'browser.query',
+            onChanged: change,
+          ),
+          (s) => s.isEmpty ? 'Search cleared' : 'Search  ·  $s',
+        ),
+        Watch((_) {
+          final data = matches.value;
+          if (data.items.isEmpty) return const Text('No results', fontSize: 13);
+          return ListBox(
+            data.items,
+            selection: data.items.indexOf(selected.value),
+            onChanged: (i) {
+              model.selectedView.value = data.items[i];
+              _show('${data.backend}  ·  ${data.items[i]}');
+            },
+          ).onMount(_expand);
+        }),
+      ], gap: 12),
+      _section(
+        'chevron.left.forwardslash.chevron.right',
+        'Dart binding',
+        [
+          _styled(
+            SignalText(
+              () => selected.value.isEmpty ? 'No matching views' : selected.value,
+              fontSize: 19,
+            ),
+            .heading,
+          ),
+          _styled(
+            SignalText(
+              () => selected.value.isEmpty
+                  ? 'Try another search.'
+                  : 'Extends ${matches.value.views[selected.value]}',
+              fontSize: 13,
+            ),
+            .secondary,
+          ),
+          Watch((_) {
+            final library = matches.value.backend.toLowerCase();
+            return _selectable('package:native_ui_${library}_sdk/$library.dart');
+          }),
+          Watch((_) {
+            final name = selected.value;
+            final prefix = matches.value.prefix, backend = matches.value.backend;
+            return Column(
+              flex: 1,
+              gap: 8,
+              mainAxisAlignment: .center,
+              children: [
+                if (name.isNotEmpty) ...[
+                  _hint('For a detached $backend view', 13),
+                  for (final line in [
+                    'void attach(NativeElement root, $prefix.$name view) {',
+                    '  final kit = root.platform as $prefix.$backend;',
+                    '  root.mount(kit.view(view));',
+                    '}',
+                  ])
+                    _selectable(line),
+                  _hint('Import the SDK as $prefix. Check OS availability.'),
+                ],
+              ],
+            );
+          }),
+          _styled(
+            SignalText(() {
+              final data = matches.value;
+              return '${data.items.length} of ${data.views.length} ${data.backend} views';
+            }, fontSize: 12),
+            .secondary,
+          ),
+        ],
+        gap: 12,
+        vertical: 20,
+      ),
+    ];
   }
 }

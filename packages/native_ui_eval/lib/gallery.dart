@@ -2,6 +2,7 @@
 library;
 
 import 'package:native_ui_core/tree.dart';
+import 'package:native_ui_signals/native_ui_signals.dart' as c;
 
 import 'native_ui_eval.dart';
 
@@ -33,22 +34,46 @@ abstract final class ControlsPage {
     EvalSuite suite, {
     required Benchmark Function(GalleryOp) baseline,
     required Benchmark Function(GalleryOp) nativeUi,
+    required Benchmark Function(GalleryOp) components,
   }) async {
     for (final op in GalleryOp.values) {
-      await suite.compare('gallery/${op.name}', baseline: baseline(op), nativeUi: nativeUi(op));
+      await suite.compare(
+        'gallery/${op.name}',
+        baseline: baseline(op),
+        nativeUi: nativeUi(op),
+        components: components(op),
+      );
     }
   }
 }
 
-class RetainedPage {
-  late NativeElement _body, _status;
-  late ControlElement<double> _slider, _meter;
+abstract class GalleryPage {
+  late NativeElement _body;
 
   void build(NativeElement root, {bool responsive = true}) {
     if (responsive) root.layoutBuilder((_, bounds) => configure(bounds.maxWidth));
     root.style
       ..setPadding(.all, 24)
       ..gap = 16;
+    mount(root);
+  }
+
+  void configure(double width) {
+    _body.style
+      ..flexDirection = width < ControlsPage.breakpoint ? .column : .row
+      ..height = ControlsPage.bodyHeight(width);
+  }
+
+  void mount(NativeElement root);
+  void update(bool high, {required bool status});
+}
+
+class RetainedPage extends GalleryPage {
+  late NativeElement _status;
+  late ControlElement<double> _slider, _meter;
+
+  @override
+  void mount(NativeElement root) {
     root.label(ControlsPage.title, fontSize: 22).style.height = 40;
     _body = root.container()..style.gap = 24;
     for (final name in ControlsPage.panels) {
@@ -92,14 +117,91 @@ class RetainedPage {
     _status = footer.label(ControlsPage.status(false));
   }
 
-  void configure(double width) {
-    _body.style
-      ..flexDirection = width < ControlsPage.breakpoint ? .column : .row
-      ..height = ControlsPage.bodyHeight(width);
-  }
-
+  @override
   void update(bool high, {required bool status}) {
     _slider.value = _meter.value = high ? 0.75 : 0.25;
     if (status) _status.text = ControlsPage.status(high);
   }
+}
+
+/// The same native nodes and constraints as RetainedPage. Only the last
+/// slider/meter pair changes in the update workloads.
+class ComponentPage extends GalleryPage {
+  final _level = c.signal(.25);
+  final _high = c.signal(false);
+
+  @override
+  void mount(NativeElement root) {
+    const c.Text(ControlsPage.title, fontSize: 22).onMount((e) => e.style.height = 40).mount(root);
+    c.Container(
+      gap: 24,
+      children: [
+        for (final name in ControlsPage.panels)
+          c.Column(
+            flex: 1,
+            padding: 16,
+            gap: 8,
+            children: [
+              c.Text(name, fontSize: 18).onMount((e) => e.style.height = 28),
+              for (final (index, caption) in ControlsPage.captions.indexed)
+                c.Row(
+                  height: 40,
+                  gap: 12,
+                  children: [
+                    c.Text(caption).onMount(
+                      (e) => e.style
+                        ..widthPercent = 25
+                        ..height = 24,
+                    ),
+                    _control(index, name == ControlsPage.panels.last).onMount((e) {
+                      e.style.height = ControlsPage.controlHeights[index];
+                      if (index < 2) {
+                        e.style.width = index == 0 ? 54 : 28;
+                      } else {
+                        e.style
+                          ..flexBasis = 0
+                          ..flexGrow = 1;
+                      }
+                    }),
+                  ],
+                ),
+            ],
+          ),
+      ],
+    ).onMount((e) => _body = e).mount(root);
+    c.Row(
+      height: 32,
+      crossAxisAlignment: .stretch,
+      children: [c.SignalText(() => ControlsPage.status(_high.value))],
+    ).mount(root);
+  }
+
+  c.Widget _control(int i, bool last) => switch (i) {
+    0 => const c.Toggle(value: true),
+    1 => const c.Checkbox(),
+    4 when last => c.SignalSlider(_level),
+    5 when last => c.SignalProgressBar(_level),
+    2 || 4 => const c.Slider(value: .25),
+    _ => const c.ProgressBar(value: .25),
+  };
+
+  @override
+  void update(bool high, {required bool status}) {
+    _level.value = high ? .75 : .25;
+    if (status) _high.value = high;
+  }
+}
+
+void buildComponentFeedback(NativeElement root, void Function() onChanged) {
+  final level = c.signal(.25);
+  c.SignalProgressBar(level).mount(root);
+  c.Watch(
+    (_) => c.Slider(
+      value: level.value,
+      onChanged: (next) {
+        onChanged();
+        level.value = next;
+      },
+    ),
+  ).mount(root);
 }

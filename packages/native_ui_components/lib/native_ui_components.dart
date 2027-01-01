@@ -21,6 +21,10 @@ sealed class Widget {
   const Widget({this.key});
   final Object? key;
 
+  /// Configure each new native output once, including replacement views.
+  /// Useful for host styling that has no portable widget property.
+  Widget onMount(void Function(ui.NativeElement) configure) => _OnMount(this, configure);
+
   /// Use as a host's build callback or mount into an existing container.
   ComponentTree mount(ui.NativeElement parent) => ComponentTree._(parent, this);
 }
@@ -75,4 +79,13 @@ final class Builder extends Component {
   final WidgetBuilder builder;
   @override
   Widget build(BuildContext context) => builder(context);
+}
+
+final class _OnMount extends Component {
+  _OnMount(this.child, this.configure) : super(key: child.key);
+  final Widget child;
+  final void Function(ui.NativeElement) configure;
+
+  @override
+  Widget build(BuildContext context) => child;
 }

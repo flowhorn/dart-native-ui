@@ -83,25 +83,35 @@ class EvalSuite {
     return Measurements(values);
   }
 
-  /// Each pair uses independent fixtures, allowing one Flutter surface to be reused.
+  /// Each variant uses an independent fixture. Compare optional components
+  /// against retained Native UI to isolate the extra work on the same host.
   Future<void> compare(
     String workload, {
     required Benchmark baseline,
     required Benchmark nativeUi,
+    Benchmark? components,
   }) async {
     final direct = await _run(baseline);
     final wrapped = await _run(nativeUi);
     final ratio = direct.median > 0 ? wrapped.median / direct.median : null;
+    final reactive = components == null ? null : await _run(components);
+    final overhead = reactive != null && wrapped.median > 0
+        ? reactive.median / wrapped.median
+        : null;
     _results.add({
       'workload': workload,
       'baseline': direct,
       'native_ui': wrapped,
       'median_ratio': ratio,
+      if (reactive != null) ...{'components': reactive, 'components_to_native_ui': overhead},
     });
     String stats(Measurements m) => '${m.median.toStringAsFixed(2)} / ${m.p95.toStringAsFixed(2)}';
+    final extra = reactive == null
+        ? ''
+        : '  components ${stats(reactive)}  vs native_ui ${overhead?.toStringAsFixed(2) ?? "n/a"}';
     print(
       '$platform $workload  median / p95 (us)  direct ${stats(direct)}  '
-      'native_ui ${stats(wrapped)}  ratio ${ratio?.toStringAsFixed(2) ?? "n/a"}',
+      'native_ui ${stats(wrapped)}  ratio ${ratio?.toStringAsFixed(2) ?? "n/a"}$extra',
     );
   }
 

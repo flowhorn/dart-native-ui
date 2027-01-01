@@ -107,9 +107,17 @@ final class _Element implements BuildContext {
       instance.initState();
     } else if (current is _NativeWidget) {
       native = current._create(this);
+      configureOutput();
       tree._dirty = true;
     }
     build();
+  }
+
+  void configureOutput() {
+    for (var p = parent; p != null && p.native == null; p = p.parent) {
+      final owner = p.widget;
+      if (owner is _OnMount) owner.configure(native!);
+    }
   }
 
   void update(Widget next) {
