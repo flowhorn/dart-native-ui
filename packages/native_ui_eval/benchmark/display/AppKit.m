@@ -1,7 +1,9 @@
 #import "Driver.h"
+#import "../../../native_ui_appkit/src/progress.h"
 
 extern double measurePage(int operation, double width, double level);
 extern NSView *displayPage(void);
+extern void setMeterClass(Class type);
 
 @interface Canvas : NSView
 @end
@@ -30,6 +32,9 @@ int main(void) {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
     NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1288, 500)
         styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    if ([NSProcessInfo.processInfo.environment[@"EVAL_IMPL"] isEqual:@"appkit-instant"]) {
+      setMeterClass(NUIProgressBar.class);
+    }
     canvas = [Canvas new];
     window.contentView = canvas;
     runDisplay(canvas, change);

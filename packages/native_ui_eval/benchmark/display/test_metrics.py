@@ -30,6 +30,25 @@ class MetricsTest(unittest.TestCase):
         self.assertAlmostEqual(result['median_ms'], 20)
         self.assertEqual(result['unmatched'], 2)
 
+    def test_breakdown_is_for_matched_events_only(self):
+        phase = sample('input')
+        phase['input'] = [[10, 10.003, 10.0032], [10.2, 10.21, 10.22]]
+        frames = [[9.99, '', '', 'a'], [10.02, '', '', 'b'], [10.215, '', '', 'a']]
+        result = measure(phase, frames)
+        self.assertAlmostEqual(result['queue_ms'], 3)
+        self.assertAlmostEqual(result['handler_us'], 200)
+        self.assertAlmostEqual(result['presentation_ms'], 16.8)
+        self.assertAlmostEqual(result['median_ms'], 20)
+        self.assertEqual(result['unmatched'], 1)
+
+    def test_input_only_log_and_invalid_timestamps(self):
+        log = ('ready 1 1 60\ninput-only\nstart 60 2 10\nusage 10 1 1000\n'
+               'input 10 10.001 10.002\nusage 11 1.1 1000\nend 11')
+        frames = '9.99 a b c\n10.02 a b d'
+        self.assertEqual(analyze(log, frames)[0]['workload'], 'input')
+        with self.assertRaises(ValueError):
+            analyze(log.replace('10.002', '10.000'), frames)
+
     def test_reject_blank_capture_and_truncated_run(self):
         with self.assertRaises(ValueError):
             measure(sample('scroll'), [[10, 'a', 'x'], [10.01, 'b', 'x']])

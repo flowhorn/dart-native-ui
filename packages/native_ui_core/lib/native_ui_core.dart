@@ -21,6 +21,11 @@ abstract interface class NativeView {
   void dispose();
 }
 
+/// A host that retains measurements must drop them when fonts or themes change.
+abstract interface class MeasurementCache implements NativeView {
+  void invalidateMeasurements();
+}
+
 /// Optional view ordering for retained children. Both views already belong
 /// to the same parent. A null reference moves the child to the end.
 abstract interface class ReorderableView implements NativeView {

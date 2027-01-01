@@ -231,6 +231,8 @@ final class NativeElement {
   void invalidateMeasurements() {
     _checkLive();
     if (_leaf) {
+      final leaf = view;
+      if (leaf is MeasurementCache) leaf.invalidateMeasurements();
       _node.markDirty();
     } else {
       for (final child in _children) {

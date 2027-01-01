@@ -42,24 +42,7 @@ static void configureField(NSTextField *field, NSString *purpose) {
   }
 }
 
-// AppKit adds an explicit fill animation during updateLayer, after the
-// doubleValue setter returns. A zero-duration context around the setter
-// cannot prevent it. Keep the native drawing and the view's own animations.
-static void finishProgressAnimations(CALayer *layer) {
-  for (CALayer *child in layer.sublayers) {
-    [child removeAllAnimations];
-    finishProgressAnimations(child);
-  }
-}
-
-@interface NUIProgressBar : NSProgressIndicator
-@end
-@implementation NUIProgressBar
-- (void)updateLayer {
-  [super updateLayer];
-  if (!self.indeterminate) finishProgressAnimations(self.layer);
-}
-@end
+#import "progress.h"
 
 // NSControl targets are weak. Retain one target per control, and clear the
 // Dart trampoline before releasing the view, even if a host retains it.

@@ -50,6 +50,8 @@ a 120 Hz display. For a longer comparison of selected apps, run
 EVAL_SECONDS=15 EVAL_TARGETS=appkit,swiftui,zero tool/eval.sh display
 # Build and run the native baselines without a Flutter or Dart SDK
 EVAL_TARGETS=appkit,swiftui tool/eval.sh display
+# Compare input with the default and immediate AppKit progress bars
+EVAL_INPUT_ONLY=1 EVAL_SECONDS=10 EVAL_TARGETS=appkit,appkit-instant,zero tool/eval.sh display
 ```
 
 The standalone **swiftui** app uses Swift, SwiftUI, NSHostingView and the
@@ -85,6 +87,11 @@ count includes repeated content. A smaller capture count than the target
 limits conclusions about the app's own drops. The observer adds system
 load even though its CPU and memory are excluded from app totals.
 
+The optional **appkit-instant** control run uses the direct AppKit page
+with the same immediate progress indicator as Zero. It contains no Dart.
+The normal AppKit baseline keeps the system fill animation. The observer
+tracks the status text independently of intermediate meter frames.
+
 Input latency starts when the driver posts a local NSEvent and ends at the
 WindowServer timestamp of the changed footer. All targets use the same
 AppKit event monitor to trigger the update. A response must have a single
@@ -93,6 +100,17 @@ unmatched events. This tests the event queue and visual response, excluding
 hardware, framework-specific key routing and physical pixel response.
 The request rate does not force the panel to refresh at a fixed frequency
 during the mostly idle input phase.
+
+The input log records the post, dispatch and handler-return timestamps.
+The report separates queue time, synchronous handler work (including the
+Dart call and any immediate writes), and the interval from return to the
+observed change. This last interval includes deferred rendering and display
+scheduling. Only matched events contribute to the stage medians. Medians
+are computed independently, so their sum can differ from the median total.
+Use `gallery/feedback` for direct slider target/action timing. Use the
+on-screen test to measure presentation. The `gallery/update` microbenchmark
+alternates two status strings, so it exercises warmed label measurements
+and does not predict the cost of measuring a new string on every edit.
 
 CPU is the change in process user and system CPU time divided by wall time,
 with one busy core at 100%. Memory is the median and maximum sampled

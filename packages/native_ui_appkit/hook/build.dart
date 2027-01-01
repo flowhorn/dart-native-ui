@@ -24,5 +24,6 @@ Future<void> main(List<String> args) => build(args, (input, output) async {
     dispatch,
     dispatch.resolve('nui_values.h'),
     input.packageRoot.resolve('src/controls.h'),
+    input.packageRoot.resolve('src/progress.h'),
   ]);
 });

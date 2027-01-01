@@ -24,6 +24,7 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
     required this._createContainer,
     required this._createGlass,
     required this._createLabel,
+    this._cacheLabelSizes = false,
     required this._createButton,
     required this._createControl,
     required this._readValue,
@@ -50,6 +51,7 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
   final Handle Function() _createContainer;
   final Handle Function(double) _createGlass;
   final Handle Function(Pointer<Utf8>, double) _createLabel;
+  final bool _cacheLabelSizes;
   final Handle Function(Pointer<Utf8>, Action) _createButton;
   final void Function(Handle, Handle) _attach;
   final void Function(Handle, Handle)? _moveBefore;
@@ -120,10 +122,10 @@ abstract base class ApplePlatform implements ControlPlatform, GlassPlatform {
   @override
   AppleView label(String text, {double fontSize = 14}) {
     if (!fontSize.isFinite || fontSize <= 0) throw ArgumentError.value(fontSize, 'fontSize');
-    return using(
-      (arena) =>
-          AppleView._(this, .label, _createLabel(text.toNativeUtf8(allocator: arena), fontSize)),
-    );
+    return using((arena) {
+      final handle = _createLabel(text.toNativeUtf8(allocator: arena), fontSize);
+      return _cacheLabelSizes ? _Label(this, handle) : AppleView._(this, .label, handle);
+    });
   }
 
   @override
@@ -238,6 +240,48 @@ final class AppleView implements ReorderableView {
     _handle = nullptr;
     _parent = null;
     _action?.close();
+  }
+}
+
+// AppKit plain labels have a fixed font and a single unconstrained intrinsic
+// size for each string. Reuse a few recent measurements for status changes.
+// The native text write still happens synchronously on every edit. Only
+// allocate a cache for labels that are both edited and measured.
+final class _Label extends AppleView implements MeasurementCache {
+  _Label(ApplePlatform platform, Handle handle) : super._(platform, .label, handle);
+
+  String? _pending;
+  Map<String, ViewSize>? _sizes;
+
+  @override
+  set text(String value) {
+    super.text = value;
+    _pending = value.length <= 128 ? value : null;
+  }
+
+  @override
+  ViewSize get intrinsicSize {
+    final text = _pending;
+    if (text == null || isDisposed) return super.intrinsicSize;
+    _pending = null;
+    final sizes = _sizes ??= {};
+    final cached = sizes[text];
+    if (cached != null) return cached;
+    final size = super.intrinsicSize;
+    if (sizes.length == 8) sizes.remove(sizes.keys.first);
+    return sizes[text] = size;
+  }
+
+  @override
+  void dispose() {
+    invalidateMeasurements();
+    super.dispose();
+  }
+
+  @override
+  void invalidateMeasurements() {
+    _pending = null;
+    _sizes = null;
   }
 }
 

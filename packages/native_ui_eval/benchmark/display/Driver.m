@@ -46,13 +46,14 @@ static void usage(void) {
   DisplayStep update;
   int phase, hz, duration, count;
   double start, nextSample;
-  BOOL measuring;
+  BOOL measuring, inputOnly;
 }
 @end
 
 @implementation DisplayDriver
 - (void)beginPhase {
   measuring = NO;
+  if (inputOnly) phase = 2;
   count = 0;
   update(phase, -1);
   link = [window.contentView displayLinkWithTarget:self selector:@selector(tick:)];
@@ -118,6 +119,7 @@ static void usage(void) {
 
 - (void)run:(NSView *)container callback:(DisplayStep)step {
   update = step;
+  inputOnly = [NSProcessInfo.processInfo.environment[@"EVAL_INPUT_ONLY"] boolValue];
   hz = 60;
   duration = MAX(2, [NSProcessInfo.processInfo.environment[@"EVAL_SECONDS"] intValue]);
   window = container.window ?: NSApp.mainWindow;
@@ -139,12 +141,15 @@ static void usage(void) {
   window.title = @"Native UI display benchmark";
   [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *e) {
     if (self->phase != 2 || e.window != self->window || e.keyCode != 49) return e;
-    if (self->measuring) printf("input %.9f %.9f\n", e.timestamp, CACurrentMediaTime());
+    const double dispatched = CACurrentMediaTime();
     self->update(2, self->count++);
+    const double returned = CACurrentMediaTime();
+    if (self->measuring) printf("input %.9f %.9f %.9f\n", e.timestamp, dispatched, returned);
     return nil;
   }];
   printf("ready %d %ld %ld\n", getpid(), (long)window.windowNumber,
          (long)window.screen.maximumFramesPerSecond);
+  if (inputOnly) puts("input-only");
   fflush(stdout);
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
     [self beginPhase];

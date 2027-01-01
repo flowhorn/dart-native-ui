@@ -35,15 +35,28 @@ def measure(phase, frames):
         # The status is stationary in between inputs. Reject ambiguous
         # samples rather than pairing a response with the wrong key.
         events = phase['input']
-        latency = []
-        for i, (posted, dispatched) in enumerate(events):
+        latency, queue, handler, presentation = [], [], [], []
+        for i, event in enumerate(events):
+            posted, dispatched = event[:2]
+            # Older traces only have post and dispatch times.
+            returned = event[2] if len(event) == 3 else None
+            if dispatched < posted or (returned is not None and returned < dispatched):
+                raise ValueError('Non-monotonic input timestamps')
             limit = events[i+1][0] if i+1 < len(events) else end
             matches = [t for t in changes if dispatched <= t < limit]
-            if len(matches) == 1:
-                latency.append(1000 * (matches[0] - posted))
+            if len(matches) != 1 or (returned is not None and matches[0] < returned):
+                continue
+            latency.append(1000 * (matches[0] - posted))
+            queue.append(1000 * (dispatched - posted))
+            if returned is not None:
+                handler.append(1e6 * (returned - dispatched))
+                presentation.append(1000 * (matches[0] - returned))
         if not latency:
             raise ValueError('No unambiguous key-to-footer responses')
-        phase.update(latency_ms=latency, median_ms=statistics.median(latency),
+        phase.update(queue_ms=statistics.median(queue),
+                     handler_us=statistics.median(handler) if handler else None,
+                     presentation_ms=statistics.median(presentation) if presentation else None,
+                     latency_ms=latency, median_ms=statistics.median(latency),
                      p95_ms=p95(latency), unmatched=len(events)-len(latency))
     else:
         expected = round(duration * hz)
@@ -59,11 +72,14 @@ def measure(phase, frames):
 def analyze(log, observations):
     frames = [line.split() for line in observations.splitlines()]
     result = []
+    workloads = PHASES
     for line in log.splitlines():
         if not line:
             continue
         key, *values = line.split()
-        if key == 'ready':
+        if key == 'input-only':
+            workloads = ['input']
+        elif key == 'ready':
             maximum = int(values[-1])
         elif key == 'start':
             hz, workload, start = values
@@ -75,7 +91,7 @@ def analyze(log, observations):
             phase['end'] = float(values[0])
             result.append(measure(phase, frames))
     rates = [60, 120] if maximum >= 120 else [60]
-    if [(p['hz'], p['workload']) for p in result] != [(h, w) for h in rates for w in PHASES]:
+    if [(p['hz'], p['workload']) for p in result] != [(h, w) for h in rates for w in workloads]:
         raise ValueError('Incomplete display benchmark')
     return result
 
@@ -94,18 +110,23 @@ def markdown(report, targets):
     for hz in sorted({p['hz'] for _, p in phases}):
         for workload in PHASES:
             rows = [(n, p) for n, p in phases if p['hz'] == hz and p['workload'] == workload]
+            if not rows:
+                continue
             lines.extend([f'## {hz} Hz {workload}', ''])
             if workload == 'input':
                 lines.extend(['Synthetic space key posted to the app through visible footer change. '
-                              'Times include the local event queue. They exclude hardware and panel response.', '',
-                              '| App | Matched / posted | Median ms | p95 ms | CPU | MiB |',
-                              '| --- | ---: | ---: | ---: | ---: | ---: |'])
+                              'The handler includes synchronous writes. The remaining interval includes deferred work, display scheduling and capture. Stage medians need not sum to the median total.', '',
+                              '| App | Matched / posted | Queue ms | Handler µs | After return ms | Total ms | p95 ms | CPU | MiB |',
+                              '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'])
             else:
                 lines.extend(['| App | Link Hz | Captures | Changed | FPS | Missed / target | p95 gap ms | CPU | MiB |',
                               '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |'])
             for name, p in rows:
                 if workload == 'input':
+                    handler = '—' if p['handler_us'] is None else f"{p['handler_us']:.1f}"
+                    after = '—' if p['presentation_ms'] is None else f"{p['presentation_ms']:.2f}"
                     cells = (f"{len(p['latency_ms'])} / {len(p['input'])} | "
+                             f"{p['queue_ms']:.2f} | {handler} | {after} | "
                              f"{p['median_ms']:.2f} | {p['p95_ms']:.2f}")
                 else:
                     cells = (f"{p['callback_hz']:.1f} | {p['capture_count']} | "

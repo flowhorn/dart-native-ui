@@ -32,6 +32,13 @@ The caller owns each view individually. The raw FFI functions in
 Each create function returns a retained object. Release it once, before
 closing any callback used by the object.
 
+AppKit labels write new text immediately. For repeated status changes, each
+edited label can reuse up to eight recent measurements of short strings
+(up to 128 UTF-16 code units). Applying an AppKit style clears them. After
+changing fonts or text metrics through raw native handles, call
+`root.invalidateMeasurements()` before relayout. With a standalone label,
+call `invalidateMeasurements()` on its `MeasurementCache` instead.
+
 Use the shared control descriptions with `kit.control(Slider(value: 0.5))`.
 
 AppKit passes control configuration and values through typed FFI. The managed

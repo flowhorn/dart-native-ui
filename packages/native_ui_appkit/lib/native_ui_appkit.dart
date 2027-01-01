@@ -35,6 +35,7 @@ final class AppKit extends ApplePlatform {
         createContainer: ffi.createContainer,
         createGlass: ffi.createGlass,
         createLabel: ffi.createLabel,
+        cacheLabelSizes: true,
         createButton: ffi.createButton,
         createControl: _controls.create,
         readValue: _controls.read,
@@ -145,5 +146,6 @@ extension AppKitStyling on AppleView {
   void applyAppKitStyle(AppKitStyle style) {
     if (!Platform.isMacOS) throw UnsupportedError('AppKit requires macOS');
     ffi.style(handle, style.index);
+    if (this case final MeasurementCache view) view.invalidateMeasurements();
   }
 }

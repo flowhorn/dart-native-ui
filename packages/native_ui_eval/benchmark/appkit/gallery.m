@@ -12,6 +12,8 @@
 static NSView *page;
 static NSSlider *balance;
 static NSProgressIndicator *meter;
+static Class meterClass;
+void setMeterClass(Class type) { meterClass = type; }
 static NSTextField *status;
 
 static NSString *statusText(bool high) {
@@ -56,7 +58,7 @@ static void buildPage(void) {
         balance.doubleValue = 0.25;
         [row addSubview:balance];
       } else {
-        meter = [NSProgressIndicator new];
+        meter = [(meterClass ?: NSProgressIndicator.class) new];
         meter.style = NSProgressIndicatorStyleBar;
         meter.indeterminate = NO;
         meter.displayedWhenStopped = YES;
