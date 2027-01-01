@@ -2,7 +2,7 @@ name: native_ui_flutter_material
 description: Render shared native_ui trees with Flutter Material widgets.
 version: 0.1.0-dev.1
 publish_to: none
-repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_flutter_material
+repository: https://github.com/flowhorn/dart-native-ui/tree/main/packages/native_ui_flutter_material
 environment:
   sdk: ^3.13.0
   flutter: ">=3.47.0"

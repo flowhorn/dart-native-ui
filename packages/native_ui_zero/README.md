@@ -19,7 +19,7 @@ environment:
 dependencies:
   native_ui_zero:
     git:
-      url: https://github.com/hippolabs-org/dart-native-ui.git
+      url: https://github.com/flowhorn/dart-native-ui.git
       ref: f44b3d7e1266da68fba1366fb9e5c7512ac8c035
       path: packages/native_ui_zero
 ```

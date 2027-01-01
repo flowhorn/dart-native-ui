@@ -2,7 +2,7 @@ name: native_ui_components
 description: Declarative Dart widgets and local state for retained Native UI hosts.
 version: 0.1.0-dev.1
 publish_to: none
-repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_components
+repository: https://github.com/flowhorn/dart-native-ui/tree/main/packages/native_ui_components
 resolution: workspace
 environment:
   sdk: ^3.13.0

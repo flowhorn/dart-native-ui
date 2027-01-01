@@ -2,7 +2,7 @@ name: native_ui_appkit_sdk
 description: Generated Objective-C bindings for AppKit and native_ui integration.
 version: 0.1.0-dev.1
 publish_to: none
-repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_appkit_sdk
+repository: https://github.com/flowhorn/dart-native-ui/tree/main/packages/native_ui_appkit_sdk
 resolution: workspace
 platforms:
   macos:

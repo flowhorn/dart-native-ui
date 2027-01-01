@@ -12,7 +12,7 @@ Use the [standalone app guide](templates) to choose between **Zero for macOS**,
 on Apple Silicon macOS 14+ with Xcode 26+, Python 3 and Dart 3.13+ installed, run
 
 ```sh
-git clone https://github.com/hippolabs-org/dart-native-ui.git
+git clone https://github.com/flowhorn/dart-native-ui.git
 cd dart-native-ui
 dart tool/create.dart zero ../audio_settings
 cd ../audio_settings
@@ -192,7 +192,7 @@ the host to use the component example above.
 dependencies:
   native_ui_zero:
     git:
-      url: https://github.com/hippolabs-org/dart-native-ui.git
+      url: https://github.com/flowhorn/dart-native-ui.git
       ref: f44b3d7e1266da68fba1366fb9e5c7512ac8c035
       path: packages/native_ui_zero
 ```

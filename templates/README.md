@@ -20,7 +20,7 @@ an existing iOS host.
 ## Generate a project
 
 ```sh
-git clone https://github.com/hippolabs-org/dart-native-ui.git
+git clone https://github.com/flowhorn/dart-native-ui.git
 cd dart-native-ui
 dart tool/create.dart --help
 ```

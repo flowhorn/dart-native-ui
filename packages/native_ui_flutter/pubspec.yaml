@@ -2,7 +2,7 @@ name: native_ui_flutter
 description: Render native_ui builders as Flutter widgets with Flutter layout.
 version: 0.1.0-dev.1
 publish_to: none
-repository: https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_flutter
+repository: https://github.com/flowhorn/dart-native-ui/tree/main/packages/native_ui_flutter
 environment:
   sdk: ^3.13.0
 dependencies:
