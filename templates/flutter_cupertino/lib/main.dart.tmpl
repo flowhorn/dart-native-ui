@@ -1,0 +1,26 @@
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:native_ui_flutter/native_ui_flutter.dart' as ui;
+import 'package:native_ui_flutter_cupertino/native_ui_flutter_cupertino.dart';
+
+import 'volume.dart';
+
+final volume = Volume();
+
+void main() => runApp(
+  CupertinoApp(
+    home: CupertinoPageScaffold(
+      child: SafeArea(
+        child: Center(
+          child: SizedBox(
+            width: 440,
+            height: 280,
+            child: ui.NativeUiHost(
+              renderer: const CupertinoRenderer(),
+              build: volume.build,
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
+);

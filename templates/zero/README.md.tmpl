@@ -1,0 +1,31 @@
+# {{name}}
+
+A macOS AppKit window hosted by Flutter Zero. Install Git, Dart 3.13 or
+later in the 3.x series, Python 3 and Xcode 26+ on Apple Silicon macOS 14+.
+Check the selected Xcode with `xcodebuild -version`.
+
+```sh
+dart pub get
+dart run bin/main.dart --debug
+```
+
+The first launch downloads the pinned Zero tools and compiles the native
+bridge and Yoga. Allow time for this step. Release and debug use separate
+caches under `.dart_tool/native_ui_zero`.
+
+Click **Quiet**. Change “Output level” in [lib/volume.dart](lib/volume.dart)
+and save. The text should change while the level stays at 25%. The model
+lives in [bin/main.dart](bin/main.dart) outside the named build method.
+Restart for changes to startup code, native code or package dependencies.
+
+Run `dart run bin/smoke.dart` in a desktop session to activate both buttons
+and check the meter. The test opens and closes its own window.
+Use `dart run bin/main.dart` for a local AOT run. Distribution signing and
+notarization are separate steps.
+
+The sample uses `native_ui_signals` for the panel. Zero itself works with
+ordinary Dart callbacks. See the [host guide](https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_zero)
+for a minimal example and hot reload details.
+
+Native UI is pinned to `{{ref}}`. Update all Git refs together and commit
+`pubspec.lock` with your app.

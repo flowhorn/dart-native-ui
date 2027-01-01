@@ -1,0 +1,14 @@
+import 'package:{{name}}/volume.dart';
+import 'package:native_ui_zero/native_ui_zero.dart';
+
+Future<void> main(List<String> args) {
+  final volume = Volume();
+  return runNativeUi(
+    title: 'Volume',
+    width: 400,
+    height: 260,
+    debug: args.contains('--debug'),
+    build: volume.build,
+    onReady: (window) => window.setMinimumSize(320, 240),
+  );
+}

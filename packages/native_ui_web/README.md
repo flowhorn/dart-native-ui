@@ -5,6 +5,8 @@ for plain DOM elements, or import `package:native_ui/web.dart` for the
 [Yoga host](../native_ui/lib/web.dart). The standalone backend depends on
 `native_ui_core` and `web`. It can run without Flutter, Zero or a layout engine.
 
+[Create a standalone browser app](../../templates#browser-with-dom-controls) with a Yoga host, live reload and a Chrome test.
+
 ## Use a standalone control
 
 ```dart

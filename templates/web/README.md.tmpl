@@ -1,0 +1,35 @@
+# {{name}}
+
+This app uses DOM controls and Yoga. Install Git, Dart 3.14.x and Chrome.
+
+```sh
+dart pub get
+dart run webdev serve --web-hot-reload
+```
+
+Open [localhost:8080](http://localhost:8080/), click **Quiet**, change
+“Output level” in [lib/volume.dart](lib/volume.dart) and save. The level
+should stay at 25%. Web hot reload is experimental. Refresh for HTML or
+startup changes and restart the server after changing dependencies.
+
+[web/main.dart](web/main.dart) mounts the panel. Switch `WebTheme.styled`
+to `WebTheme.browser` for browser controls. Keep the host element sized
+in [web/index.html](web/index.html) so Yoga has bounds to lay out the panel.
+For embedding in a larger site, retain the host returned by `WebHost.mount`
+and call `host.dispose()` when removing the panel.
+
+## Test and build
+
+```sh
+dart test -p chrome
+mkdir -p build
+cp web/index.html build/
+dart compile js -O2 -Ddart.vm.product=true web/main.dart -o build/main.dart.js
+```
+
+Serve `build/` with a static HTTP server. The compiled app runs without the
+development server. See [the web backend](https://github.com/hippolabs-org/dart-native-ui/tree/main/packages/native_ui_web)
+for CSS and theming.
+
+Native UI is pinned to `{{ref}}`. Update all Git refs together and commit
+`pubspec.lock` with your app.

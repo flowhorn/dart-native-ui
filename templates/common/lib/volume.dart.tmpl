@@ -1,0 +1,47 @@
+import 'package:native_ui_signals/native_ui_signals.dart';
+
+/// Create one model per panel. Its lifetime is independent of host rebuilds.
+class Volume {
+  static const initial = 0.65;
+  final level = signal(initial);
+
+  void build(NativeElement root) => _Panel(this).mount(root);
+}
+
+class _Panel extends Component {
+  const _Panel(this.volume);
+  final Volume volume;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    padding: 24,
+    gap: 16,
+    children: [
+      Row(
+        children: [
+          const Expanded(child: Text('Output level', fontSize: 20)),
+          SignalText(
+            () => '${(volume.level.value * 100).round()}%',
+            fontSize: 18,
+          ),
+        ],
+      ),
+      SignalSlider(volume.level),
+      SignalProgressBar(volume.level),
+      Row(
+        gap: 12,
+        children: [
+          Expanded(
+            child: Button('Quiet', onPressed: () => volume.level.value = 0.25),
+          ),
+          Expanded(
+            child: Button(
+              'Reset',
+              onPressed: () => volume.level.value = Volume.initial,
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}

@@ -5,6 +5,27 @@ Flutter lays out its widgets with Flutter constraints, Flex and Wrap.
 AppKit, UIKit and the DOM use [Yoga](https://github.com/hippolabs-org/dart-yoga).
 All hosts share the same builder, style API and input callbacks.
 
+## Start a project
+
+Use the [standalone app guide](templates) to choose between **Zero for macOS**,
+**DOM for web**, **Flutter Material** and **Flutter Cupertino**. For example,
+on Apple Silicon macOS 14+ with Xcode 26+, Python 3 and Dart 3.13+ installed, run
+
+```sh
+git clone https://github.com/hippolabs-org/dart-native-ui.git
+cd dart-native-ui
+dart tool/create.dart zero ../audio_settings
+cd ../audio_settings
+dart pub get
+dart run bin/main.dart --debug
+```
+
+The generated app includes a working panel, tests and a README. It uses
+pinned Git dependencies and can live in its own repository. Components
+and signals are explicit app dependencies via `native_ui_signals`. The
+[plain Dart Zero example](packages/native_ui_zero#standalone-app) needs
+only the host. The [gallery](examples/gallery) is a separate example.
+
 ## Build with components
 
 Use [native_ui_components](packages/native_ui_components) for a Flutter-style
@@ -163,13 +184,16 @@ tools for compilation. It leaves the installed SDK unchanged.
 | [native_ui_uikit_sdk](packages/native_ui_uikit_sdk) | Optional generated UIKit types such as `UIPageControl` and `UICollectionView` |
 
 Add the package you need as a Git dependency. Change both the key and the
-last path component to select another package.
+last path component to select another package. Use the same Git URL and
+revision for every Native UI dependency. Add `native_ui_signals` alongside
+the host to use the component example above.
 
 ```yaml
 dependencies:
   native_ui_zero:
     git:
       url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: f44b3d7e1266da68fba1366fb9e5c7512ac8c035
       path: packages/native_ui_zero
 ```
 

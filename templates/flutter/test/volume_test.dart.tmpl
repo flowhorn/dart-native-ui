@@ -1,0 +1,16 @@
+import 'package:{{name}}/main.dart' as app;
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('presets update the displayed level', (tester) async {
+    app.main();
+    await tester.pumpAndSettle();
+    expect(find.text('65%'), findsOneWidget);
+    await tester.tap(find.text('Quiet'));
+    await tester.pumpAndSettle();
+    expect(find.text('25%'), findsOneWidget);
+    await tester.tap(find.text('Reset'));
+    await tester.pumpAndSettle();
+    expect(find.text('65%'), findsOneWidget);
+  });
+}

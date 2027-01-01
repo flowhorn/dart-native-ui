@@ -4,6 +4,61 @@ A Flutter Zero debug and release host for Apple Silicon macOS 14+. The root isol
 runs on the AppKit thread and the host manages one native window. See the
 [workspace guide](../../README.md) for requirements and Git installation.
 
+## Standalone app
+
+For a generated app with components, signals and a test, follow the
+[Zero template guide](../../templates#macos-with-zero). To use only the host,
+start with an empty directory on Apple Silicon macOS 14+ with Git, Xcode 26+,
+Python 3 and Dart 3.13+ installed. Save this as `pubspec.yaml`.
+
+```yaml
+name: tally
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui_zero:
+    git:
+      url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: f44b3d7e1266da68fba1366fb9e5c7512ac8c035
+      path: packages/native_ui_zero
+```
+
+Create `bin/main.dart` with a named builder. The counter lives outside the
+tree so a debug reload can rebuild the views with the current value.
+
+```dart
+import 'package:native_ui_zero/native_ui_zero.dart';
+
+var count = 0;
+
+Future<void> main() => runNativeUi(title: 'Tally', build: build);
+
+void build(NativeElement root) {
+  root.style
+    ..gap = 12
+    ..setPadding(.all, 24);
+  final label = root.label('Count: $count');
+  root.button('Add one', onPressed: () {
+    count++;
+    label.text = 'Count: $count';
+  });
+}
+```
+
+```sh
+dart pub get
+dart run -Dnative_ui.debug=true bin/main.dart
+```
+
+Click **Add one**, edit the button caption and save to try hot reload.
+Run `dart run bin/main.dart` for a local AOT launch. The first run downloads
+the matching engine tools and compiles Yoga and the AppKit bridge. The
+launcher caches artifacts in `.dart_tool/native_ui_zero`. Signing and
+notarizing a distributable app are separate steps.
+
+## In the repository
+
 From the repository root run `dart run packages/native_ui_zero/example/main.dart`.
 The [example](example/main.dart) uses a native label and three AppKit buttons.
 The [smoke test](example/smoke.dart) exercises button delivery and resize.

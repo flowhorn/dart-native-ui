@@ -1,0 +1,21 @@
+name: {{name}}
+publish_to: none
+environment:
+  sdk: ^3.13.0
+dependencies:
+  native_ui:
+    git:
+      url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: {{ref}}
+      path: packages/native_ui
+  native_ui_signals:
+    git:
+      url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: {{ref}}
+      path: packages/native_ui_signals
+  web: ^1.1.1
+dev_dependencies:
+  build_runner: ^2.16.0
+  build_web_compilers: ^4.8.12
+  test: ^1.31.0
+  webdev: ">=4.0.0 <6.0.0"

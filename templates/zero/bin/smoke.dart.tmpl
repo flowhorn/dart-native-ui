@@ -1,0 +1,23 @@
+import 'package:{{name}}/volume.dart';
+import 'package:native_ui_zero/native_ui_zero.dart';
+
+Future<void> main() {
+  final volume = Volume();
+  return runNativeUi(
+    title: 'Volume check',
+    build: volume.build,
+    onReady: (window) {
+      final panel = window.root.children.single;
+      final meter = panel.children[2] as ControlElement<double>;
+      final actions = panel.children.last.children;
+      actions.first.children.single.view.activate();
+      if (volume.level.value != 0.25 || meter.value != 0.25) {
+        throw StateError('Quiet did not update the meter synchronously');
+      }
+      actions.last.children.single.view.activate();
+      if (meter.value != Volume.initial) throw StateError('Reset failed');
+      print('AppKit controls passed');
+      window.close();
+    },
+  );
+}

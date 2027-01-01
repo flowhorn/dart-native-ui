@@ -1,0 +1,14 @@
+import 'package:{{name}}/volume.dart';
+import 'package:native_ui/web.dart';
+import 'package:web/web.dart' as dom;
+
+Future<void> main() async {
+  final volume = Volume();
+  final element = dom.document.getElementById('app') as dom.HTMLElement;
+  await WebHost.mount(
+    element,
+    platform: WebPlatform(theme: WebTheme.styled),
+    debug: !const bool.fromEnvironment('dart.vm.product'),
+    build: volume.build,
+  );
+}

@@ -1,0 +1,27 @@
+name: {{name}}
+publish_to: none
+environment:
+  sdk: ^3.13.0
+  flutter: ">=3.47.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_ui: ^1.1.8
+  native_ui_flutter:
+    git:
+      url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: {{ref}}
+      path: packages/native_ui_flutter
+  native_ui_flutter_cupertino:
+    git:
+      url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: {{ref}}
+      path: packages/native_ui_flutter_cupertino
+  native_ui_signals:
+    git:
+      url: https://github.com/hippolabs-org/dart-native-ui.git
+      ref: {{ref}}
+      path: packages/native_ui_signals
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

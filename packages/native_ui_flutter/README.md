@@ -6,6 +6,8 @@ edits to the builder's callbacks. The package imports Flutter's widgets
 layer. The application or a separate design-system package supplies
 the renderer.
 
+[Generate a standalone Flutter app](../../templates#flutter) with either renderer, a web runner and a widget test.
+
 ## Choose a renderer
 
 The host has no design-system dependency. Install just the renderer you need

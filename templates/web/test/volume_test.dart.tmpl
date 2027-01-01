@@ -1,0 +1,28 @@
+@TestOn('browser')
+library;
+
+import 'package:{{name}}/volume.dart';
+import 'package:native_ui/web.dart';
+import 'package:test/test.dart';
+import 'package:web/web.dart' as dom;
+
+void main() {
+  test('presets update the label and progress bar', () async {
+    final element = dom.HTMLDivElement()
+      ..style.width = '380px'
+      ..style.height = '260px';
+    dom.document.body!.appendChild(element);
+    addTearDown(() => element.remove());
+    final host = await WebHost.mount(element, build: Volume().build);
+    addTearDown(host.dispose);
+    final buttons = element.querySelectorAll('button');
+    (buttons.item(0) as dom.HTMLButtonElement).click();
+    expect(element.textContent, contains('25%'));
+    expect(
+      (element.querySelector('progress') as dom.HTMLProgressElement).value,
+      0.25,
+    );
+    (buttons.item(1) as dom.HTMLButtonElement).click();
+    expect(element.textContent, contains('65%'));
+  });
+}
