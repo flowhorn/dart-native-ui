@@ -1,6 +1,6 @@
 # native_ui
 
-Create a native control tree with [Yoga](https://github.com/hippolabs-org/dart-yoga)
+Create a native control tree with [Yoga](https://github.com/flowhorn/dart-yoga)
 in a host that runs Dart on the platform main thread.
 
 ```dart

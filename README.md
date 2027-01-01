@@ -2,7 +2,7 @@
 
 Build a tree of AppKit, UIKit, browser DOM or Flutter controls in Dart.
 Flutter lays out its widgets with Flutter constraints, Flex and Wrap.
-AppKit, UIKit and the DOM use [Yoga](https://github.com/hippolabs-org/dart-yoga).
+AppKit, UIKit and the DOM use [Yoga](https://github.com/flowhorn/dart-yoga).
 All hosts share the same builder, style API and input callbacks.
 
 ## Start a project
