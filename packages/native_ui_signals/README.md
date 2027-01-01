@@ -42,9 +42,27 @@ build does not register subscriptions.
 
 `SignalSlider`, `SignalToggle` and `SignalTextField` bind in both directions.
 `SignalProgressBar` accepts a read-only or computed signal. `SignalText`
-accepts a function for formatting reactive text. Use `Watch` with ordinary
-widget properties and callbacks for other bindings. Use `batch` to group
-related writes.
+accepts a function for formatting reactive text. Each binding writes directly
+to its retained label or control when the value changes. Use `batch` to
+group related writes.
+
+Use `SignalControl` for other controls with a fixed configuration. Pass the
+initial value to the control and forward user edits to `emit`. The optional
+`onChanged` runs after the edit reaches the signal. Programmatic changes
+leave this callback alone.
+
+```dart
+final count = signal(3.0);
+final counter = SignalControl<double>(
+  count,
+  (initial, emit) => Stepper(value: initial, max: 20, onChanged: emit),
+  onChanged: (value) => print('Selected ${value.toInt()}'),
+);
+```
+
+The control factory runs on mount and when its parent supplies a new
+configuration. Use `Watch` for dynamic options such as a slider range,
+a filtered list of choices, or switching between different widgets.
 
 The component tree cancels subscriptions on removal, on replacement and
 when the host disposes the tree. You own the signal objects. Keep models

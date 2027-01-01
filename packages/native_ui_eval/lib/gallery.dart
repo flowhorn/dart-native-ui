@@ -195,13 +195,9 @@ class ComponentPage extends GalleryPage {
 void buildComponentFeedback(NativeElement root, void Function() onChanged) {
   final level = c.signal(.25);
   c.SignalProgressBar(level).mount(root);
-  c.Watch(
-    (_) => c.Slider(
-      value: level.value,
-      onChanged: (next) {
-        onChanged();
-        level.value = next;
-      },
-    ),
+  c.SignalControl<double>(
+    level,
+    (value, emit) => c.Slider(value: value, onChanged: emit),
+    onChanged: (_) => onChanged(),
   ).mount(root);
 }

@@ -229,6 +229,59 @@ void main() {
     expect(root.children, isEmpty);
   });
 
+  test('a failed first mount releases earlier leaves, bindings and restoration IDs', () {
+    var cancelled = 0;
+    late _PanelState state;
+    final page = Column(
+      children: [
+        _Panel((s) {
+          state = s;
+          return const TextField(restorationId: 'draft');
+        }),
+        BoundText((emit) {
+          emit('hello');
+          return () => cancelled++;
+        }),
+        Builder(builder: (_) => throw StateError('failed')),
+      ],
+    );
+    expect(() => page.mount(root), throwsStateError);
+    expect(root.children, isEmpty);
+    expect(root.keyedControls, isEmpty);
+    expect(state.disposals, 1);
+    expect(cancelled, 1);
+    expect(
+      () => BoundText(
+        (_) =>
+            () => cancelled++,
+      ).mount(root),
+      throwsStateError,
+    );
+    expect(cancelled, 2);
+    expect(root.children, isEmpty);
+  });
+
+  test('rebinding a const control restores its input without replacing the view', () {
+    late ValueChanged<bool> change;
+    var cancelled = 0;
+    Widget toggle() => BoundControl<bool>((emit) {
+      change = emit;
+      emit(false);
+      return () => cancelled++;
+    }, (value) => const Toggle());
+
+    final tree = toggle().mount(root);
+    final control = root.children.single.view as _Control<bool>;
+    change(true);
+    expect(control.value, true);
+    tree.update(toggle());
+    expect(root.children.single.view, same(control));
+    expect(control.value, false);
+    expect(cancelled, 1);
+    tree.dispose();
+    expect(cancelled, 2);
+  });
+
   test('failed construction and duplicate sibling keys release subscriptions', () {
     late _PanelState state;
     expect(

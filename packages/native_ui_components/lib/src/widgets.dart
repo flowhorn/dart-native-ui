@@ -13,12 +13,20 @@ final class Text extends _NativeWidget {
   final double fontSize;
 
   @override
-  ui.NativeElement _create(_Element element) => element.container.label(data, fontSize: fontSize);
+  ui.NativeElement _create(_Element element) {
+    element.lastInput = data;
+    return element.container.label(data, fontSize: fontSize);
+  }
+
   @override
   bool _compatible(covariant Text old) => fontSize == old.fontSize;
   @override
-  void _patch(_Element element, covariant Text old) {
-    if (data != old.data) element.native!.text = data;
+  void _patch(_Element element, covariant Text old) => _setText(element, data);
+
+  static void _setText(_Element element, String value) {
+    if (element.lastInput == value) return;
+    element.native!.text = value;
+    element.lastInput = value;
   }
 }
 

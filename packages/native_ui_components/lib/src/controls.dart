@@ -38,12 +38,22 @@ abstract base class ControlWidget<T> extends _NativeWidget {
       element.native = element.container.control(spec, key: restorationId);
       element.configureOutput();
       element.tree._dirty = true;
-    } else if (element.lastInput != spec.initial && control.value != spec.initial) {
-      // Preserve the caret on user edits echoed back by a state change.
-      control.value = spec.initial;
+      element.lastInput = spec.initial;
+    } else {
+      _setControlValue<T>(element, spec.initial);
     }
-    element.lastInput = spec.initial;
   }
+}
+
+void _setControlValue<T>(_Element element, T next) {
+  if (element.lastInput == next) return;
+  final control = element.native! as ui.ControlElement<T>;
+  // Read back editable controls to avoid echoing user edits and moving the
+  // caret. Output-only controls never send edits, so skip that host call.
+  if (control.spec.onChanged == null || control.value != next) {
+    control.value = next;
+  }
+  element.lastInput = next;
 }
 
 bool _sameOptions(Map<String, Object> a, Map<String, Object> b) {

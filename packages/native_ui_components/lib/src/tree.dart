@@ -72,7 +72,7 @@ final class _Element implements BuildContext {
   bool mounted = true;
   bool building = false;
   State? state;
-  List<_Element> children = [];
+  List<_Element> children = const [];
   ui.NativeElement? native;
   ui.LayoutConstraints? constraints;
   Object? lastInput;
@@ -110,7 +110,7 @@ final class _Element implements BuildContext {
       configureOutput();
       tree._dirty = true;
     }
-    build();
+    build(initial: true);
   }
 
   void configureOutput() {
@@ -121,7 +121,9 @@ final class _Element implements BuildContext {
   }
 
   void update(Widget next) {
-    if (identical(widget, next)) return;
+    // A binding can update a leaf independently of its original widget.
+    // Reconcile even a const leaf when its parent rebinds the source.
+    if (identical(widget, next) && parent?.widget is! _LeafBinding) return;
     final old = widget;
     widget = next;
     if (next is StatefulWidget) state!.didUpdateWidget(old as StatefulWidget);
@@ -129,19 +131,27 @@ final class _Element implements BuildContext {
     build();
   }
 
-  void build() {
+  void build({bool initial = false}) {
     if (building) throw StateError('Recursive build of ${widget.runtimeType}');
     building = true;
     try {
       switch (widget) {
         case Component component:
-          reconcile([component.build(this)]);
+          _single(component.build(this), initial);
         case StatefulWidget():
-          reconcile([state!.build(this)]);
+          _single(state!.build(this), initial);
         case LayoutBuilder layout:
-          if (constraints != null) reconcile([layout.builder(this, constraints!)]);
+          if (constraints != null) _single(layout.builder(this, constraints!), false);
         case Container box:
-          reconcile(box.child == null ? box.children : [box.child!]);
+          if (box.child != null) {
+            _single(box.child!, initial);
+          } else if (box.children.length == 1) {
+            _single(box.children.first, initial);
+          } else if (initial) {
+            _mountChildren(box.children);
+          } else {
+            reconcile(box.children);
+          }
         case _NativeWidget():
           break;
       }
@@ -155,16 +165,44 @@ final class _Element implements BuildContext {
       widget.runtimeType == next.runtimeType &&
       (next is! _NativeWidget || next._compatible(widget as _NativeWidget));
 
-  void reconcile(List<Widget> widgets) {
-    // A component or Watch typically returns a single stable child. Skip
-    // keyed list reconciliation and any host traversal for leaf updates.
-    if (widgets.length == 1 && children.length == 1 && children.single.accepts(widgets.single)) {
-      final child = children.single;
-      final before = child.output;
-      child.update(widgets.single);
-      if (before != child.output) _place(child, native == null ? slot : 0);
-      return;
+  // New subtrees append in order. Only the caller inserting a subtree
+  // among existing siblings needs to check the native slot.
+  void _mountChildren(List<Widget> widgets) {
+    if (widgets.isEmpty) return;
+    Set<Object>? keys;
+    for (final widget in widgets) {
+      final key = widget.key;
+      if (key != null && !(keys ??= <Object>{}).add(key)) {
+        throw StateError('Duplicate sibling key: $key');
+      }
     }
+    // Register before mounting so a failed initState or build unwinds
+    // every partial child through the normal unmount path.
+    final result = children = <_Element>[];
+    for (var i = 0; i < widgets.length; i++) {
+      final child = _Element(tree, this, widgets[i], native!, i);
+      result.add(child);
+      child.mount();
+    }
+  }
+
+  void _single(Widget next, bool initial) {
+    if (initial) {
+      final child = _Element(tree, this, next, native ?? container, native == null ? index : 0);
+      children = [child];
+      child.mount();
+    } else if (children.length == 1 && children.first.accepts(next)) {
+      final child = children.first;
+      final before = child.output;
+      child.update(next);
+      if (before != child.output) _place(child, native == null ? slot : 0);
+    } else {
+      reconcile([next]);
+    }
+  }
+
+  void reconcile(List<Widget> widgets) {
+    if (widgets.isEmpty && children.isEmpty) return;
     // Match keyed children across moves and unkeyed children by position.
     // Validate before touching live controls, including on a failed build.
     final keyed = <Object, _Element>{for (final child in children) ?child.widget.key: child};
@@ -203,7 +241,7 @@ final class _Element implements BuildContext {
       for (final child in result) {
         if (!children.contains(child)) child.unmount();
       }
-      children.removeWhere((child) => !child.mounted);
+      children = children.where((child) => child.mounted).toList();
       rethrow;
     }
   }
@@ -223,7 +261,7 @@ final class _Element implements BuildContext {
     for (final child in children.reversed) {
       child.unmount(release: release && native == null);
     }
-    children.clear();
+    children = const [];
     final instance = state;
     if (instance != null) {
       Zone.current.runGuarded(instance.dispose);

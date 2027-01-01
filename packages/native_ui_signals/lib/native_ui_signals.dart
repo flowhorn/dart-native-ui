@@ -51,12 +51,37 @@ final class _WatchState extends State<Watch> {
   void dispose() => _cancel?.call();
 }
 
+/// Only the read belongs to the effect. Host updates must not add dependencies.
+Subscribe<T> _subscribe<T>(T Function() read) =>
+    (emit) => effect(() {
+      final next = read();
+      untracked(() => emit(next));
+    });
+
+/// Bind a signal to one control. The builder receives its initial value
+/// and a stable callback. Use Watch when options or control type can change.
+final class SignalControl<T> extends Component {
+  const SignalControl(this.value, this.builder, {super.key, this.onChanged});
+  final Signal<T> value;
+  final ControlWidget<T> Function(T initial, ValueChanged<T> emit) builder;
+  final ValueChanged<T>? onChanged;
+
+  void _change(T next) {
+    value.value = next;
+    onChanged?.call(next);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      BoundControl<T>(_subscribe(() => value.value), (initial) => builder(initial, _change));
+}
+
 final class SignalText extends Component {
   const SignalText(this.read, {super.key, this.fontSize = 14});
   final String Function() read;
   final double fontSize;
   @override
-  Widget build(BuildContext context) => Watch((_) => Text(read(), fontSize: fontSize));
+  Widget build(BuildContext context) => BoundText(_subscribe(read), fontSize: fontSize);
 }
 
 final class SignalSlider extends Component {
@@ -64,8 +89,10 @@ final class SignalSlider extends Component {
   final Signal<double> value;
   final double min, max;
   @override
-  Widget build(BuildContext context) => Watch(
-    (_) => Slider(value: value.value, min: min, max: max, onChanged: (next) => value.value = next),
+  Widget build(BuildContext context) => BoundControl<double>(
+    _subscribe(() => value.value),
+    (initial) =>
+        Slider(value: initial, min: min, max: max, onChanged: (next) => value.value = next),
   );
 }
 
@@ -73,15 +100,18 @@ final class SignalProgressBar extends Component {
   const SignalProgressBar(this.value, {super.key});
   final ReadonlySignal<double> value;
   @override
-  Widget build(BuildContext context) => Watch((_) => ProgressBar(value: value.value));
+  Widget build(BuildContext context) =>
+      BoundControl<double>(_subscribe(() => value.value), (initial) => ProgressBar(value: initial));
 }
 
 final class SignalToggle extends Component {
   const SignalToggle(this.value, {super.key});
   final Signal<bool> value;
   @override
-  Widget build(BuildContext context) =>
-      Watch((_) => Toggle(value: value.value, onChanged: (next) => value.value = next));
+  Widget build(BuildContext context) => BoundControl<bool>(
+    _subscribe(() => value.value),
+    (initial) => Toggle(value: initial, onChanged: (next) => value.value = next),
+  );
 }
 
 final class SignalTextField extends Component {
@@ -89,10 +119,11 @@ final class SignalTextField extends Component {
   final Signal<String> value;
   final String placeholder;
   @override
-  Widget build(BuildContext context) => Watch(
-    (_) => TextField(
+  Widget build(BuildContext context) => BoundControl<String>(
+    _subscribe(() => value.value),
+    (initial) => TextField(
       placeholder: placeholder,
-      value: value.value,
+      value: initial,
       onChanged: (next) => value.value = next,
     ),
   );

@@ -11,6 +11,7 @@ export 'package:native_ui_core/tree.dart'
 part 'src/tree.dart';
 part 'src/widgets.dart';
 part 'src/controls.dart';
+part 'src/bindings.dart';
 
 typedef WidgetBuilder = Widget Function(BuildContext context);
 typedef ValueChanged<T> = void Function(T value);

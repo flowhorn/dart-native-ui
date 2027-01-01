@@ -60,6 +60,78 @@ void main() {
     expect(reads, 4);
   });
 
+  test('bound edits preserve the caret and bypass control construction', () async {
+    final name = signal('Ada');
+    final edits = <String>[];
+    var builds = 0;
+    final host = await ui.WebHost.mount(
+      node,
+      build: SignalControl<String>(name, (initial, emit) {
+        builds++;
+        return TextField(value: initial, onChanged: emit);
+      }, onChanged: edits.add).mount,
+    );
+    addTearDown(host.dispose);
+    final field = node.querySelector('input') as dom.HTMLInputElement;
+    field.value = 'Ada Lovelace';
+    field.setSelectionRange(2, 5);
+    field.dispatchEvent(dom.Event('input'));
+    expect(field.selectionStart, 2);
+    expect(field.selectionEnd, 5);
+    expect(name.value, 'Ada Lovelace');
+    batch(() {
+      name.value = 'Grace';
+      name.value = 'Hopper';
+    });
+    expect(field.value, 'Hopper');
+    expect(edits, ['Ada Lovelace']);
+    expect(builds, 1);
+    expect(node.querySelector('input'), same(field));
+  });
+
+  test('bound text and controls switch sources and reconcile option changes', () async {
+    final a = signal(.25), b = signal(.25);
+    final second = signal(false), max = signal(1.0);
+    var reads = 0;
+    final host = await ui.WebHost.mount(
+      node,
+      build: Watch((_) {
+        final level = second.value ? b : a;
+        return Column(
+          children: [
+            SignalSlider(level, max: max.value),
+            SignalText(() {
+              reads++;
+              return 'Value ${level.value}';
+            }),
+          ],
+        );
+      }).mount,
+    );
+    addTearDown(host.dispose);
+    dom.HTMLInputElement slider() => node.querySelector('input') as dom.HTMLInputElement;
+    final original = slider();
+    a.value = .75;
+    expect(node.textContent, contains('Value 0.75'));
+    second.value = true;
+    expect(slider(), same(original));
+    expect(slider().valueAsNumber, .25);
+    expect(node.textContent, contains('Value 0.25'));
+    final count = reads;
+    a.value = .5;
+    expect(reads, count);
+    expect(slider().valueAsNumber, .25);
+    max.value = 2;
+    expect(slider(), isNot(same(original)));
+    b.value = 1.5;
+    expect(slider().valueAsNumber, 1.5);
+    expect(node.textContent, contains('Value 1.5'));
+    final beforeDispose = reads;
+    host.dispose();
+    b.value = 1.25;
+    expect(reads, beforeDispose);
+  });
+
   test('conditional dependencies, removal, and a failed reload release subscriptions', () async {
     final enabled = signal(true), shown = signal(true);
     final a = signal('A'), b = signal('B');

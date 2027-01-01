@@ -77,8 +77,8 @@ excludes navigation, hidden pages and gallery decoration.
   It sets the slider before timing `sendAction:to:` and checks the meter
   immediately on return. Direct AppKit uses an Objective-C target. Native UI
   uses a normal Dart `onChanged` callback and verifies it ran exactly once.
-  The component variant writes a signal in that callback, which synchronously
-  updates a `SignalProgressBar`. This measures dispatch and value transfer,
+  The component variant uses `SignalControl<double>` to update the signal
+  shared with a `SignalProgressBar` synchronously. This measures dispatch and value transfer,
   excluding drawing.
 - [Direct Flutter](benchmark/flutter/lib/gallery.dart) uses Material widgets,
   `Flex`, `Expanded`, `LayoutBuilder` and value listeners. The retained page

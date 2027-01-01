@@ -112,3 +112,12 @@ a host view without inserting a container. The callback runs once per
 native output, including replacements when construction options change.
 An ordinary value update keeps the existing view. Register any cleanup
 with `element.onDispose`. Use widget properties for changing styles.
+
+## Binding a single value
+
+`BoundText` and `BoundControl<T>` accept a subscription function that emits
+the current value synchronously and returns a cancellation callback. The
+tree cancels that subscription on rebinding or unmount. Later emissions
+update the existing leaf directly. A parent rebuild can still change
+the font, control options, event handler or restoration ID. See
+[native_ui_signals](../native_ui_signals) for a ready-to-use adapter.

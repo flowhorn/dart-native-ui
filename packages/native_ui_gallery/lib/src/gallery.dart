@@ -155,15 +155,10 @@ class _Body {
 
   Widget _bind<T>(
     Signal<T> state,
-    Widget Function(T, ValueChanged<T>) render,
+    ControlWidget<T> Function(T, ValueChanged<T>) render,
     String Function(T) describe,
   ) {
-    void change(T value) {
-      state.value = value;
-      _show(describe(value));
-    }
-
-    return Watch((_) => render(state.value, change));
+    return SignalControl<T>(state, render, onChanged: (value) => _show(describe(value)));
   }
 
   void _layout(ui.LayoutContext context, LayoutConstraints constraints) {
